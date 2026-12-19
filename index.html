@@ -1753,6 +1753,8 @@ function itemTags(id){
   if(/技能暴击/.test(d))t.skillcrit=1;
   if(/暴击伤害|暴击提供/.test(d))t.critdmg=1;
   if(/全能吸血|提供相当于造成伤害/.test(d))t.sustain=1;
+  if(/全能吸血/.test(d))t.selfvamp=1;
+  if(/生命值百分比最低的友军|为.*友军提供.*治疗/.test(d))t.allyheal=1;
   if(/护盾/.test(d))t.shield=1;
   if(/伤害减免/.test(d))t.dr=1;
   if(/获得\d+%最大\s*生命值/.test(d))t.hp=1;
@@ -1761,12 +1763,14 @@ function itemTags(id){
   if(/每次普攻提供\d额外法力|每次攻击提供\d额外法力/.test(d))t.manaatk=1;
   if(/战斗开始时：获得\d+法力/.test(d))t.manastart=1;
   if(/可叠加的\s*攻击速度|每秒获得7%/.test(d))t.onhit=1;
+  if(/每秒获得7%/.test(d))t.asfast=1;
   if(/叠加\s*物理加成/.test(d))t.stackad=1;
   if(/每5秒获得20%\s*法术加成/.test(d))t.stackap=1;
   if(/攻击或受到伤害时获得/.test(d))t.stackboth=1;
   if(/不可被选取/.test(d))t.survive=1;
   if(/法力值消耗的魔法伤害/.test(d))t.manaburn=1;
   if(/减免来自攻击/.test(d))t.armor=1;
+  if(/不可阻挡/.test(d))t.ccimm=1;
   // 神器类：效果解析自描述，个别描述过短的按固定口径补
   if(/^artifact_|^item_artifact_/.test(id)){
     t.artifact=1;
@@ -1785,7 +1789,7 @@ function itemTags(id){
     if(/攻击距离/.test(d))t.range=1;
     if(/护甲、魔抗和\s*法术加成|偷取3\s*护甲/.test(d))t.resist=1;
     if(/邻格内没有友军/.test(d))t.solo=1;
-    if(/不可阻挡/.test(d))t.dr=1;
+    if(/不可阻挡/.test(d))t.ccimm=1;
     if(/每次技能施放后的第一次攻击/.test(d))t.lich=1;
     if(/将一名敌人眩晕时/.test(d))t.stunproc=1;
     if(/免疫缓速、灼烧、以及重伤/.test(d))t.immune=1;
@@ -1803,27 +1807,57 @@ function kitTags(m){
   k.ap=/魔法伤害/.test(ab)||/魔法|术师/.test(m.roleZh||'');
   k.ad=/物理伤害/.test(ab)||/物理/.test(m.roleZh||'');
   k.passiveOnly=/^被动/.test(ab)&&!/主动/.test(ab);
-  k.atk=/攻击速度|普攻|每第|每3次攻击|攻击会|攻击造成|攻击附加|连射|次攻击/.test(ab);
+  k.atk=/攻击速度|普攻|普通攻击|每第|每3次攻击|攻击会|攻击造成|攻击附加|攻击替换|替换为猛击|替换为斩击|连射|次攻击/.test(ab);
+  k.transform=/替换为|进入.*形态|持续到战斗结束|战斗的剩余时间/.test(ab);
   k.multi=/枚|发|颗|团|连射|箭雨|分摊|弹射|次攻击/.test(ab);
   k.bigcast=/对目标造成\s*\d{3,}/.test(ab)&&/施放|法力|技能/.test(ab);
   k.fighter=m.role==='carry'&&(m.range||1)<=2;
   k.tank=m.role==='tank';
-  k.selfheal=/治疗自身|每秒回复|回复.*生命/.test(ab);
+  k.selfheal=/治疗自身|治疗\d+(\/\d+)*\s*生命值|每秒回复|回复.*生命/.test(ab);
   k.shieldself=/护盾/.test(ab);
   k.stun=/晕眩|击飞/.test(ab);
+  k.support=/为.*友军|友军.*提供|给.*友军/.test(ab)&&m.role!=='tank';
   k.range=m.range||1;
   return k;
 }
-function scoreItem(t,k){
+/* 激活羁绊的团队增益：解析羁绊描述，装备避免与羁绊重复、放大 synergy */
+function traitGrants(rows){
+  var g={};
+  (rows||[]).forEach(function(r){
+    var tm=tmeta(r.id); if(!tm)return;
+    var d=(tm.desc||'')+' '+((tm.tierText&&tm.tierText[r.tier-1])||'');
+    if(/物理加成/.test(d))g.ad=1;
+    if(/法术加成/.test(d))g.ap=1;
+    if(/攻击速度/.test(d))g.as=1;
+    if(/最大\s*生命值/.test(d))g.hp=1;
+    if(/护盾/.test(d))g.shield=1;
+    if(/全能吸血/.test(d))g.vamp=1;
+    if(/灼烧|重伤|最大\s*生命值.{0,12}魔法伤害/.test(d))g.burn=1;
+    if(/法力/.test(d))g.mana=1;
+  });
+  return g;
+}
+function scoreItem(t,k,g){
+  g=g||{};
   var s=0,why=[];
   function add(v,w){ s+=v; if(v>0&&w)why.push(w); }
-  if(t.ad)add(k.ad?3:-4,k.ad?'物理加成契合':'');
-  if(t.ap)add(k.ap?3:-4,k.ap?'法术加成契合':'');
+  // 保命/吸血件上的错系基础属性只轻罚：战士拿饮血/夜刃看的是特效不是白值
+  var soft=(t.selfvamp||t.shield||t.survive)?-1:-4;
+  if(t.ad)add(k.ad?3:soft,k.ad?'物理加成契合':'');
+  if(t.ap)add(k.ap?3:soft,k.ap?'法术加成契合':'');
   if(t.both)add(k.ad||k.ap?2:-2,'双加成战士适用');
-  if(t.as||t.onhit)add(k.atk?3:(k.passiveOnly?-3:-2),k.atk?'攻速与普攻附加收益高':'');
+  if(t.as)add(k.atk?3:(k.passiveOnly?-3:-2),k.atk?'攻速收益高':'');
+  if(t.onhit)add(k.atk?3:(k.passiveOnly?-3:-2),k.atk?'普攻附加收益高':'');
+  if(t.as&&k.transform)add(2,'攻速即输出频率');
+  if(t.asfast&&k.atk)add(3,'羊刀级叠攻速，攻击流核心');
   if(t.onhit&&k.multi)add(2,'多段命中叠加快');
+  if(t.stackad&&k.ap&&!k.ad)add(-3,'物理叠层对法系无效');
   if(t.manaatk)add(k.atk?3:(k.passiveOnly?-4:1),k.atk?'普攻回蓝契合':'');
   if(t.manastart)add(k.bigcast?3:(k.passiveOnly?-4:1),k.bigcast?'开局启动快':'');
+  if((t.manaatk||t.manastart)&&k.transform)add(-4,'一次性变身技能不需要回蓝');
+  if(t.selfvamp)add(k.fighter?4:(k.tank?1:0),'自带全能吸血续航');
+  if(t.allyheal)add(k.fighter?-2:(k.tank?1:0),k.fighter?'':'治疗队友偏辅助');
+  if((t.survive||t.shield)&&k.fighter)add(2,'近战需一件保命');
   if(t.skillcrit)add((k.ap||k.ad)&&!k.passiveOnly?2:0,'技能可暴击');
   if(t.critdmg)add(k.atk||k.bigcast?1:0,'');
   if(t.burn)add(k.multi?3:(k.tank?2:1),k.multi?'多段命中灼烧覆盖广':'灼烧补持续伤害');
@@ -1832,7 +1866,8 @@ function scoreItem(t,k){
   if(t.sustain)add(k.fighter?3:(k.tank?1:0),k.fighter?'吸血续航战士适用':'');
   if(t.shield)add(k.tank||k.fighter?2:0,'护盾保命');
   if(t.hp||t.resist||t.dr||t.armor||t.mr)add(k.tank?3:(k.fighter?1:-2),k.tank?'坦度核心':'');
-  if(t.healamp)add(k.selfheal||k.shieldself?2:(k.tank?1:0),'放大自身回复与护盾');
+  if(t.healamp)add(k.selfheal?4:(k.shieldself?2:(k.tank?1:0)),k.selfheal?'自疗坦优先振奋':'放大自身回复与护盾');
+  if(t.ccimm)add(k.atk?2:(k.fighter?1:0),'开局免控保输出');
   if(t.stackad)add(k.ad&&k.atk?2:0,'普攻叠物理加成');
   if(t.stackap)add(k.ap&&!k.passiveOnly?2:0,'长线叠法强');
   if(t.stackboth)add(k.fighter?3:(k.tank?1:0),'攻防叠层战士适用');
@@ -1849,12 +1884,21 @@ function scoreItem(t,k){
   if(t.immune)add(k.fighter||k.tank?1:0,'免疫灼烧与重伤');
   if(t.pull)add(k.tank?3:0,'拉近目标聚怪');
   if(t.mana)add(k.bigcast?2:0,'回蓝加速施法');
+  if(g.ap&&t.ap)add(1,'羁绊已给法强，法装放大');
+  if(g.ad&&t.ad)add(1,'羁绊已给物理，物装放大');
+  if(g.as&&(t.asfast||t.as))add(-2,'羁绊已给攻速，叠攻速收益递减');
+  if(g.vamp&&t.selfvamp)add(-2,'羁绊已给吸血，吸血件需求下降');
+  if(g.burn&&t.burn)add(-3,'羁绊已带灼烧重伤，不重复出');
+  if(g.shield&&(t.healamp||t.shield))add(2,'羁绊给护盾，放大件更值');
+  if(g.mana&&(t.manastart||t.manaatk))add(-2,'羁绊已给回蓝，回蓝装递减');
+  if(g.hp&&t.hp)add(-1,'羁绊已给生命，纯血装递减');
   return {s:s,why:why};
 }
 var KIT_CACHE={};
-function kitItems(id){
-  var key=state.seasonId+':'+id;
+function kitItems(id,traitRows){
+  var key=state.seasonId+':'+id+'|'+(traitRows||[]).map(function(r){return r.id+':'+r.tier;}).join(',');
   if(KIT_CACHE[key])return KIT_CACHE[key];
+  var grants=traitGrants(traitRows);
   var m=meta(id),e=ex();
   if(!m||!e||!e.itemMeta){ var f=(m&&m.bis&&m.bis.length)?m.bis:defaultItems(m); var o0={rec:f.map(function(x){return {id:x,why:['统计/通用推荐']};}),alts:[]}; KIT_CACHE[key]=o0; return o0; }
   var k=kitTags(m),scored=[];
@@ -1865,23 +1909,77 @@ function kitItems(id){
     if(/emblem/.test(iid)||iid==='thiefsgloves')return;
     if(im.kind&&/radiant|ornn|support/.test(im.kind))return;
     var t=itemTags(iid); if(!t)return;
-    var r=scoreItem(t,k);
+    var r=scoreItem(t,k,grants);
     if(m.bis&&m.bis.indexOf(iid)>=0)r.s+=1;   // 统计最优只作参考加分
-    scored.push({id:iid,s:r.s,why:r.why.length?r.why:['定位通用推荐']});
+    scored.push({id:iid,s:r.s,why:r.why.length?r.why:['定位通用推荐'],art:!!t.artifact});
   });
+  // 旧赛季装备库无合成字段/描述为占位文本时，退回统计与定位推荐，不硬解析
+  if(!scored.length){
+    var f0=(m.bis&&m.bis.length)?m.bis:defaultItems(m);
+    var o0={rec:f0.map(function(x){return {id:x,why:['统计/定位通用推荐']};}),alts:[]};
+    KIT_CACHE[key]=o0; return o0;
+  }
   scored.sort(function(a,b){return b.s-a.s;});
+  // 神器不好拿：不进主推，只作备选里的上位替代
+  var normals=scored.filter(function(x){return !x.art;});
+  var arts=scored.filter(function(x){return x.art;});
   var picked=[],used={};
   function conflict(iid){ var t=itemTags(iid);
     return (t.burn&&used.burn)||(t.shredmr&&used.shredmr)||(t.shredar&&used.shredar)||(t.skillcrit&&used.skillcrit); }
   function mark(iid){ var t=itemTags(iid);
     if(t.burn)used.burn=1; if(t.shredmr)used.shredmr=1; if(t.shredar)used.shredar=1; if(t.skillcrit)used.skillcrit=1; }
-  scored.forEach(function(x){ if(picked.length<3&&!conflict(x.id)){picked.push(x);mark(x.id);} });
-  var alts=scored.filter(function(x){return picked.indexOf(x)<0;}).slice(0,3);
+  // 按定位配额选件：战士＝输出＋吸血＋保命；射手＝羊刀＋输出＋免控/保命；
+  // 术士＝技能暴击＋回蓝＋功能/法强；功能辅助＝回蓝＋放大治疗护盾；坦克＝坦度＋功能件。
+  // 配额内仍按打分取最优，逐弈子不硬套：缺类时回退纯打分补齐。
+  function take(pred){
+    for(var i=0;i<normals.length;i++){ var x=normals[i];
+      if(picked.indexOf(x)>=0||conflict(x.id))continue;
+      if(pred(itemTags(x.id))){ picked.push(x); mark(x.id); return; } }
+  }
+  function fillRest(){ normals.forEach(function(x){ if(picked.length<3&&picked.indexOf(x)<0&&!conflict(x.id)){picked.push(x);mark(x.id);} }); }
+  if(k.fighter){
+    take(function(t){ return k.atk?(t.as||t.onhit):(t.ap||t.ad||t.skillcrit||t.stackap||t.stackboth); });
+    take(function(t){ return t.selfvamp||t.sustain; });
+    take(function(t){ return t.survive||t.shield||t.dr||t.ccimm; });
+    fillRest();
+  } else if(k.tank){
+    take(function(t){ return t.resist||t.hp||t.dr; });
+    take(function(t){ return k.selfheal?t.healamp:(k.shieldself?(t.shield||t.healamp):(t.shredmr||t.burn||t.manaburn||t.shield)); });
+    take(function(t){ return t.manastart||t.manaatk||t.shredmr||t.burn||t.manaburn||t.healamp||t.shield||t.resist||t.hp; });
+    fillRest();
+  } else if(k.support){
+    take(function(t){ return t.manastart||t.manaatk; });
+    take(function(t){ return t.healamp||t.shield; });
+    fillRest();
+  } else if(k.atk){
+    take(function(t){ return t.asfast||t.as||t.onhit; });
+    take(function(t){ return k.ad?(t.ad||t.shredar||t.critdmg||t.stackad):(t.ap||t.onhit||t.manaatk); });
+    take(function(t){ return t.ccimm||t.survive||t.shield||t.burn||(k.ad?t.ad:t.ap); });
+    fillRest();
+  } else if(k.ap){
+    take(function(t){ return t.skillcrit; });
+    if(!k.passiveOnly)take(function(t){ return t.manastart||t.manaatk; });
+    take(function(t){ return k.multi?(t.burn||t.shredmr||t.stackap||t.ap):(t.shredmr||t.stackap||t.ap||t.burn); });
+    fillRest();
+  } else {
+    fillRest();
+  }
+  function subFor(a){
+    var best=null,bn=0,ta=itemTags(a.id);
+    picked.forEach(function(p){ var tp=itemTags(p.id),n=0;
+      Object.keys(ta).forEach(function(k2){ if(tp[k2])n++; });
+      if(n>bn){bn=n;best=p;} });
+    return bn>0?best:null;
+  }
+  var alts=arts.slice(0,2).map(function(a){
+    var sub=subFor(a);
+    return {id:a.id,s:a.s,why:['上位替代'+(sub?'【'+(imeta(sub.id)||{}).name+'】':'候选')].concat(a.why),art:true};
+  }).concat(normals.filter(function(x){return picked.indexOf(x)<0;}).slice(0,2));
   var out={rec:picked,alts:alts};
   KIT_CACHE[key]=out; return out;
 }
-function itemsFor(id){
-  var r=kitItems(id);
+function itemsFor(id,traitRows){
+  var r=kitItems(id,traitRows);
   if(r&&r.rec&&r.rec.length)return r.rec.map(function(x){return x.id;});
   var m=meta(id); return (m&&m.bis&&m.bis.length)?m.bis.slice():defaultItems(m);
 }
@@ -1933,7 +2031,7 @@ function renderBoard(board,placement,opts){
       if(!p){ html+='<div class="hexcell empty"><div class="hexbg"></div></div>'; continue; }
       var c=p.champ,m=meta(c.id)||{},rc=costColor(c.cost);
       var src=icon('u',c.id);
-      var its=opts.items?opts.items[c.id]:itemsFor(c.id);
+      var its=opts.items?opts.items[c.id]:itemsFor(c.id,opts.traitRows);
       var ems=emOn[c.id]||[];
       var slots=[];
       ems.forEach(function(tid){ slots.push({em:tid}); });
@@ -2150,7 +2248,7 @@ function renderVariants(b){
   b.variants.forEach(function(v){
     var stars=planStars(v.board);
     html+='<div class="variant"><div class="vh">'+v.level+'人口变阵 · 开'+v.sum.activeCount+'条羁绊 · 沿用已解锁</div>'+
-      renderBoard(v.board,v.sum.placement,{title:'',items:null,stars:stars,boardKey:'v'+v.level,compact:true})+'</div>';
+      renderBoard(v.board,v.sum.placement,{title:'',items:null,stars:stars,boardKey:'v'+v.level,compact:true,traitRows:v.sum.rows.filter(function(r){return r.tier>0;}).map(function(r){return {id:r.trait.id,tier:r.tier};})})+'</div>';
   });
   html+='</div>';
   return html;
@@ -2321,7 +2419,7 @@ function renderResults(){
   var spot=(mgr&&mgr.tier>0&&coreIds.carry)?{cell:{x:4,y:2},carryId:coreIds.carry}:null;
   var html='<div style="font-size:12px;color:var(--dim);margin-bottom:10px">三套方案是不同开局规划，选定一套后按其解锁条件走；中途换套意味着重新解锁，实战不现实。</div>'+
     '<div class="compwrap"><div class="boardcol">'+
-    renderBoard(b.board,b.sum.placement,{title:'主推阵容 · '+state.level+'人口',stars:stars,boardKey:'main',coreIds:coreIds,spot:spot})+
+    renderBoard(b.board,b.sum.placement,{title:'主推阵容 · '+state.level+'人口',stars:stars,boardKey:'main',coreIds:coreIds,spot:spot,traitRows:b.sum.rows.filter(function(r){return r.tier>0;}).map(function(r){return {id:r.trait.id,tier:r.tier};})})+
     renderAugments(b.board,b.sum)+renderStrategy(b.board,b.sum,state.level)+renderTransition(b.board)+renderVariants(b)+
     '</div><div class="sidecol">'+renderTraits(b.sum)+'</div></div>';
   $('results').innerHTML=html;
@@ -2334,8 +2432,10 @@ function openUnit(id,boardKey){
   var m=meta(id); if(!m)return;
   var rc=costColor(m.cost);
   var src=icon('u',id);
-  var its=itemsFor(id);
-  var kit=kitItems(id),whyMap={};
+  var tids=null;
+  if(boardKey==='main'&&state.result){ var bb0=state.result.boards[state.resTab]; if(bb0)tids=bb0.sum.rows.filter(function(r){return r.tier>0;}).map(function(r){return {id:r.trait.id,tier:r.tier};}); }
+  var its=itemsFor(id,tids);
+  var kit=kitItems(id,tids),whyMap={};
   (kit.rec||[]).forEach(function(x){whyMap[x.id]=x.why;});
   // find emblems on this unit in current result
   var ems=[];
@@ -2370,8 +2470,8 @@ function openUnit(id,boardKey){
   });
   if(m.bis&&m.bis.length)html+='<div style="font-size:11px;color:var(--dim2);margin-top:6px">op.gg 统计最优（仅参考）：'+m.bis.map(function(x){return esc((imeta(x)||{}).name||x);}).join('、')+'</div>';
   if(kit.alts&&kit.alts.length){
-    html+='<div class="ml" style="margin-top:10px">备选装备（与推荐不重复，拿不到时顶替）</div>';
-    kit.alts.forEach(function(x){var im=imeta(x.id)||{},is=icon('i',x.id),art=/^artifact_|^item_artifact_/.test(x.id);html+='<div class="itemline">'+(is?imgTag(is,'',im.name):'')+'<div class="it"><b>'+esc(im.name||x.id)+'</b>'+(art?'<span class="augbadge prism">神器·不可合成</span>':'')+'<div class="id">'+esc(im.desc||'')+'</div><div class="id" style="color:var(--cyan)">适配：'+esc(x.why.join('、'))+'</div></div></div>';});
+    html+='<div class="ml" style="margin-top:10px">备选装备（神器为上位替代，其余拿不到时顶替）</div>';
+    kit.alts.forEach(function(x){var im=imeta(x.id)||{},is=icon('i',x.id),art=/^artifact_|^item_artifact_/.test(x.id);html+='<div class="itemline">'+(is?imgTag(is,'',im.name):'')+'<div class="it"><b>'+esc(im.name||x.id)+'</b>'+(art?'<span class="augbadge prism">神器·上位替代</span>':'')+'<div class="id">'+esc(im.desc||'')+'</div><div class="id" style="color:var(--cyan)">适配：'+esc(x.why.join('、'))+'</div></div></div>';});
   }
   if((kit.rec||[]).concat(kit.alts||[]).some(function(x){return /^artifact_|^item_artifact_/.test(x.id);}))html+='<div style="font-size:11px;color:var(--dim2);margin-top:4px">神器类仅来自锻炉类符文/选秀/掉落，不可合成；拿不到时按备选顺延。</div>';
   html+='</div>';
@@ -2430,7 +2530,7 @@ function openRef(id){
   if(ctu){var tu=board.find(function(c){return c.id===ctu.id;});if(tu)sum.coreTank=tu;}
   var html='<div class="restabs"><button id="refBack">← 返回列表</button><button class="on">'+esc(cp.name)+' · '+cp.level+'人口</button></div>';
   html+='<div class="compwrap"><div class="boardcol">'+
-    renderBoard(board,null,{title:esc(cp.name)+' · 成型',items:items,stars:stars,boardKey:'ref'})+
+    renderBoard(board,null,{title:esc(cp.name)+' · 成型',items:items,stars:stars,boardKey:'ref',traitRows:sum.rows.filter(function(r){return r.tier>0;}).map(function(r){return {id:r.trait.id,tier:r.tier};})})+
     renderAugments(board,sum)+renderStrategy(board,sum,cp.level,cp)+renderLadder(cp)+
     '</div><div class="sidecol">'+renderTraits(sum)+'</div></div>';
   $('refBody').innerHTML=html;
