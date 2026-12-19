@@ -898,7 +898,12 @@ function summarize(season, champList, emblems, level, opts){
     if(!core) return;
     core.traits.forEach(function(tid){ var r=byId[tid]; if(r&&r.tier>0) coreTraitScore+=r.tier; });
   });
-  return {counts:counts, rows:rows, byId:byId, activeCount:activeCount,
+  // 按激活羁绊数解锁的牌（史密奇＝9条非单人羁绊）：阵容开不到该条数就不该带这张牌
+  var unlockViolation=0;
+  champList.forEach(function(c){
+    if(c.unlockTraitCount&&activeCount<c.unlockTraitCount)unlockViolation=Math.max(unlockViolation,c.unlockTraitCount-activeCount);
+  });
+  return {counts:counts, rows:rows, byId:byId, activeCount:activeCount, unlockViolation:unlockViolation,
           maxTier:maxTier, tierSum:tierSum, eclipse:eclipse,
           placement:pl.placement, unplaced:pl.unplaced, cost:totalCost(champList),
           lowCost:lowCost, fiveCount:fiveCount, costKey:costKey, preferCount:preferCount,
@@ -928,8 +933,9 @@ function keyFor(sum, mode, focus){
   if(mode==='count') base=[ct, sum.activeCount, sum.maxTier, sum.tierSum];
   else if(mode==='mixed') base=[vecSum+sum.activeCount].concat(vec).concat([ct, sum.activeCount, sum.tierSum]);
   else base=vec.concat([ct, sum.activeCount, sum.tierSum]);
+  // 解锁条件未达成（如史密奇不足9条非单人羁绊）一票否决，排在所有指标之前
   // 先是阵容成立（输出与坦克都在、核心费用对档），再焦点，再主C主坦羁绊，再羁绊数，再偏好与费用
-  return [sum.roleScore||0, sum.coreScore||0].concat(base)
+  return [-(sum.unlockViolation||0)*10000, sum.roleScore||0, sum.coreScore||0].concat(base)
     .concat([sum.preferCount||0]).concat(sum.costKey||[]).concat([-sum.cost]);
 }
 function cmpKey(a,b){
@@ -1256,6 +1262,8 @@ function solve(season, level, emblems, opts){
     if(picked[sigOf(f)]) return;
     picked[sigOf(f)]=1; picks.push(f);
   }
+  uniq=uniq.filter(function(f){return !f.sum.unlockViolation;});
+  if(!uniq.length)return {focus:focus,autoFocus:autoFocus,boards:[],emblems:emblems,carryPicks:cpUsed};
   take(uniq[0]);
   var bestCount=null;
   uniq.forEach(function(f){ if(!bestCount||f.sum.activeCount>bestCount.sum.activeCount) bestCount=f; });
@@ -1308,7 +1316,7 @@ function solve(season, level, emblems, opts){
     var variants=targets.map(function(L){
       var vb=variant(season,f.board,L,emblems,f.mode,f.focus,vopts);
       return {level:L, board:vb, sum:summarize(season,vb,emblems,L,vopts), costCap:capFor(L), unlockSet:unlockSet};
-    });
+    }).filter(function(v){return !v.sum.unlockViolation;});
     return {
       mode:f.mode, focus:focus,
       board:f.board, sum:f.sum,
@@ -1729,11 +1737,153 @@ function defaultItems(m){
   if(/魔法|术师/.test(m.roleZh||''))ad=false;
   return (ad?DEF_AD:DEF_AP).slice();
 }
+/* ---------- 装备技能适配：装备效果标签解析自 itemMeta 描述，契合标签推导自技能文本与攻击方式 ---------- */
+/* 基础属性为系列固定常识（描述只写被动），其余标签全部来自描述文本 */
+var ITEM_BASE={deathblade:'ad',rabadonsdeathcap:'ap',warmogsarmor:'hp',gargoylestoneplate:'resist',bramblevest:'armor',dragonsclaw:'mr',spiritvisage:'mr',sunfirecape:'hp',bluebuff:'ap',spearofshojin:'ad',nashorstooth:'ap',archangelsstaff:'ap',jeweledgauntlet:'ap',infinityedge:'ad',bloodthirster:'ad',steraksgage:'ad',edgeofnight:'ad',lastwhisper:'as',strikersflail:'as',guinsoosrageblade:'as',krakensfury:'ad',handofjustice:'both',titansresolve:'both',hextechgunblade:'ap',morellonomicon:'ap',voidstaff:'ap',ionicspark:'mr',redbuff:'as',crownguard:'hp',steadfastheart:'hp',protectorsvow:'hp'};
+function itemTags(id){
+  var im=imeta(id); if(!im)return null;
+  var d=im.desc||'',t={};
+  if(/物理加成/.test(d))t.ad=1;
+  if(/法术加成/.test(d))t.ap=1;
+  if(/攻击速度/.test(d))t.as=1;
+  if(/灼烧/.test(d))t.burn=1;
+  if(/重伤/.test(d))t.grievous=1;
+  if(/护甲击碎/.test(d))t.shredar=1;
+  if(/魔抗击碎/.test(d))t.shredmr=1;
+  if(/技能暴击/.test(d))t.skillcrit=1;
+  if(/暴击伤害|暴击提供/.test(d))t.critdmg=1;
+  if(/全能吸血|提供相当于造成伤害/.test(d))t.sustain=1;
+  if(/护盾/.test(d))t.shield=1;
+  if(/伤害减免/.test(d))t.dr=1;
+  if(/获得\d+%最大\s*生命值/.test(d))t.hp=1;
+  if(/护甲和10魔抗|获得10\s*护甲/.test(d))t.resist=1;
+  if(/治疗量和护盾值提升|回复2%已损失/.test(d))t.healamp=1;
+  if(/每次普攻提供\d额外法力|每次攻击提供\d额外法力/.test(d))t.manaatk=1;
+  if(/战斗开始时：获得\d+法力/.test(d))t.manastart=1;
+  if(/可叠加的\s*攻击速度|每秒获得7%/.test(d))t.onhit=1;
+  if(/叠加\s*物理加成/.test(d))t.stackad=1;
+  if(/每5秒获得20%\s*法术加成/.test(d))t.stackap=1;
+  if(/攻击或受到伤害时获得/.test(d))t.stackboth=1;
+  if(/不可被选取/.test(d))t.survive=1;
+  if(/法力值消耗的魔法伤害/.test(d))t.manaburn=1;
+  if(/减免来自攻击/.test(d))t.armor=1;
+  // 神器类：效果解析自描述，个别描述过短的按固定口径补
+  if(/^artifact_|^item_artifact_/.test(id)){
+    t.artifact=1;
+    if(/免疫伤害|不可被选取/.test(d))t.survive=1;
+    if(/护盾/.test(d))t.shield=1;
+    if(/过量伤害|处决/.test(d))t.execute=1;
+    if(/魔法伤害/.test(d))t.ap=1;
+    if(/物理伤害|物理加成/.test(d))t.ad=1;
+    if(/攻击速度/.test(d)&&!/锁定在0\.5/.test(d))t.as=1;
+    if(/每第3次攻击|攻击造成|攻击提供|每次攻击|攻击会/.test(d))t.onhit=1;
+    if(/魔法抗性削减|偷取3魔抗/.test(d))t.shredmr=1;
+    if(/治疗/.test(d))t.sustain=1;
+    if(/获得\d+%最大\s*生命值|储存30%最大\s*生命值|500\s*生命值/.test(d))t.hp=1;
+    if(/携带者的攻击可以使目标晕眩/.test(d))t.stunatk=1;
+    if(/回复共110法力|法力回复|获得10法力/.test(d))t.mana=1;
+    if(/攻击距离/.test(d))t.range=1;
+    if(/护甲、魔抗和\s*法术加成|偷取3\s*护甲/.test(d))t.resist=1;
+    if(/邻格内没有友军/.test(d))t.solo=1;
+    if(/不可阻挡/.test(d))t.dr=1;
+    if(/每次技能施放后的第一次攻击/.test(d))t.lich=1;
+    if(/将一名敌人眩晕时/.test(d))t.stunproc=1;
+    if(/免疫缓速、灼烧、以及重伤/.test(d))t.immune=1;
+    if(/将当前目标拉到近战距离/.test(d))t.pull=1;
+    if(/在22秒后/.test(d))t.late=1;
+    if(/攻击速度被锁定/.test(d))t.aslock=1;
+    var AB={artifact_infinityforce:{both:1,as:1,hp:1},artifact_silvermeredawn:{ad:1,hp:1},artifact_manazane:{ap:1,manastart:1},artifact_dawncore:{ap:1,manastart:1},artifact_zhonyasparadox:{ap:1},artifact_deathsdefiance:{ad:1},artifact_fishbones:{as:1},artifact_goldcollector:{ad:1},item_artifact_talismanofascension:{manastart:1}};
+    var ab=AB[id]; if(ab)Object.keys(ab).forEach(function(k2){t[k2]=1;});
+  }
+  var b=ITEM_BASE[id]; if(b)t[b]=1;
+  return t;
+}
+function kitTags(m){
+  var ab=m.ability||'',k={};
+  k.ap=/魔法伤害/.test(ab)||/魔法|术师/.test(m.roleZh||'');
+  k.ad=/物理伤害/.test(ab)||/物理/.test(m.roleZh||'');
+  k.passiveOnly=/^被动/.test(ab)&&!/主动/.test(ab);
+  k.atk=/攻击速度|普攻|每第|每3次攻击|攻击会|攻击造成|攻击附加|连射|次攻击/.test(ab);
+  k.multi=/枚|发|颗|团|连射|箭雨|分摊|弹射|次攻击/.test(ab);
+  k.bigcast=/对目标造成\s*\d{3,}/.test(ab)&&/施放|法力|技能/.test(ab);
+  k.fighter=m.role==='carry'&&(m.range||1)<=2;
+  k.tank=m.role==='tank';
+  k.selfheal=/治疗自身|每秒回复|回复.*生命/.test(ab);
+  k.shieldself=/护盾/.test(ab);
+  k.stun=/晕眩|击飞/.test(ab);
+  k.range=m.range||1;
+  return k;
+}
+function scoreItem(t,k){
+  var s=0,why=[];
+  function add(v,w){ s+=v; if(v>0&&w)why.push(w); }
+  if(t.ad)add(k.ad?3:-4,k.ad?'物理加成契合':'');
+  if(t.ap)add(k.ap?3:-4,k.ap?'法术加成契合':'');
+  if(t.both)add(k.ad||k.ap?2:-2,'双加成战士适用');
+  if(t.as||t.onhit)add(k.atk?3:(k.passiveOnly?-3:-2),k.atk?'攻速与普攻附加收益高':'');
+  if(t.onhit&&k.multi)add(2,'多段命中叠加快');
+  if(t.manaatk)add(k.atk?3:(k.passiveOnly?-4:1),k.atk?'普攻回蓝契合':'');
+  if(t.manastart)add(k.bigcast?3:(k.passiveOnly?-4:1),k.bigcast?'开局启动快':'');
+  if(t.skillcrit)add((k.ap||k.ad)&&!k.passiveOnly?2:0,'技能可暴击');
+  if(t.critdmg)add(k.atk||k.bigcast?1:0,'');
+  if(t.burn)add(k.multi?3:(k.tank?2:1),k.multi?'多段命中灼烧覆盖广':'灼烧补持续伤害');
+  if(t.shredmr)add(k.ap?2:(k.tank?1:0),k.ap?'魔抗击碎增益法伤':'');
+  if(t.shredar)add(k.ad?2:0,k.ad?'护甲击碎增益物理':'');
+  if(t.sustain)add(k.fighter?3:(k.tank?1:0),k.fighter?'吸血续航战士适用':'');
+  if(t.shield)add(k.tank||k.fighter?2:0,'护盾保命');
+  if(t.hp||t.resist||t.dr||t.armor||t.mr)add(k.tank?3:(k.fighter?1:-2),k.tank?'坦度核心':'');
+  if(t.healamp)add(k.selfheal||k.shieldself?2:(k.tank?1:0),'放大自身回复与护盾');
+  if(t.stackad)add(k.ad&&k.atk?2:0,'普攻叠物理加成');
+  if(t.stackap)add(k.ap&&!k.passiveOnly?2:0,'长线叠法强');
+  if(t.stackboth)add(k.fighter?3:(k.tank?1:0),'攻防叠层战士适用');
+  if(t.survive)add(k.fighter?2:(k.tank?1:0),'脱战保命');
+  if(t.manaburn)add(k.tank?2:0,'反制对面施法');
+  if(t.execute)add(k.ad||k.ap?2:0,'处决残血/过量伤害溅射');
+  if(t.range)add(k.atk&&k.range>=3?4:0,'加射程安全输出');
+  if(t.stunproc)add(k.stun?3:0,'控制触发百分比法伤');
+  if(t.stunatk)add(k.atk?2:(k.tank?1:0),'普攻附带晕眩');
+  if(t.aslock)add(-4,'攻速被锁定，攻速流勿拿');
+  if(t.solo)add(k.tank?3:0,'单顶前排吃满加成');
+  if(t.lich)add(k.bigcast||k.atk?3:0,'施法后普攻附加法伤');
+  if(t.late)add(2,'长线战斗后期收益');
+  if(t.immune)add(k.fighter||k.tank?1:0,'免疫灼烧与重伤');
+  if(t.pull)add(k.tank?3:0,'拉近目标聚怪');
+  if(t.mana)add(k.bigcast?2:0,'回蓝加速施法');
+  return {s:s,why:why};
+}
+var KIT_CACHE={};
+function kitItems(id){
+  var key=state.seasonId+':'+id;
+  if(KIT_CACHE[key])return KIT_CACHE[key];
+  var m=meta(id),e=ex();
+  if(!m||!e||!e.itemMeta){ var f=(m&&m.bis&&m.bis.length)?m.bis:defaultItems(m); var o0={rec:f.map(function(x){return {id:x,why:['统计/通用推荐']};}),alts:[]}; KIT_CACHE[key]=o0; return o0; }
+  var k=kitTags(m),scored=[];
+  Object.keys(e.itemMeta).forEach(function(iid){
+    var im=e.itemMeta[iid];
+    var isArt=im.kind==='artifact';
+    if(!isArt&&(!im.recipe||im.recipe.length!==2))return;
+    if(/emblem/.test(iid)||iid==='thiefsgloves')return;
+    if(im.kind&&/radiant|ornn|support/.test(im.kind))return;
+    var t=itemTags(iid); if(!t)return;
+    var r=scoreItem(t,k);
+    if(m.bis&&m.bis.indexOf(iid)>=0)r.s+=1;   // 统计最优只作参考加分
+    scored.push({id:iid,s:r.s,why:r.why.length?r.why:['定位通用推荐']});
+  });
+  scored.sort(function(a,b){return b.s-a.s;});
+  var picked=[],used={};
+  function conflict(iid){ var t=itemTags(iid);
+    return (t.burn&&used.burn)||(t.shredmr&&used.shredmr)||(t.shredar&&used.shredar)||(t.skillcrit&&used.skillcrit); }
+  function mark(iid){ var t=itemTags(iid);
+    if(t.burn)used.burn=1; if(t.shredmr)used.shredmr=1; if(t.shredar)used.shredar=1; if(t.skillcrit)used.skillcrit=1; }
+  scored.forEach(function(x){ if(picked.length<3&&!conflict(x.id)){picked.push(x);mark(x.id);} });
+  var alts=scored.filter(function(x){return picked.indexOf(x)<0;}).slice(0,3);
+  var out={rec:picked,alts:alts};
+  KIT_CACHE[key]=out; return out;
+}
 function itemsFor(id){
-  var m=meta(id); if(!m)return [];
-  if(m.bis&&m.bis.length)return m.bis.slice();
-  var e=ex(); if(!e||!e.itemMeta||!Object.keys(e.itemMeta).length)return [];
-  return defaultItems(m);
+  var r=kitItems(id);
+  if(r&&r.rec&&r.rec.length)return r.rec.map(function(x){return x.id;});
+  var m=meta(id); return (m&&m.bis&&m.bis.length)?m.bis.slice():defaultItems(m);
 }
 
 /* ---------- board positioning ---------- */
@@ -1917,7 +2067,7 @@ function buildStrategy(board,sum,level,refComp){
     (firstHolder?'前期装备先给 <em>'+esc(firstHolder)+'</em> 打工，核心来了再转给主C。':'前期装备先给打工仔过渡，核心来了再转移。')+(holders.length?'参考主流过渡：':'');
   secs.push({t:'装备给谁带',b:eqTxt+holdHtml});
   // 3 解锁时间线（按人口节点分组，附过渡期准备建议）
-  var locked=board.filter(function(c){var mm=meta(c.id);return mm&&mm.locked&&mm.unlock;});
+  var locked=board.filter(function(c){var mm=meta(c.id);return mm&&mm.locked&&(mm.unlock||c.unlockTraitCount);});
   if(locked.length){
     function ulv(c){ if(c.unlockLevel)return c.unlockLevel; var m2=/解锁等级：(\d+)/.exec(meta(c.id).unlock||''); return m2?+m2[1]:0; }
     function prep(txt){
@@ -1934,6 +2084,7 @@ function buildStrategy(board,sum,level,refComp){
     locked.forEach(function(c){ var lv=ulv(c); if(lv)(byLv[lv]=byLv[lv]||[]).push(c); else noLv.push(c); });
     var coreIds={}; if(cc)coreIds[cc.id]=1; if(ct)coreIds[ct.id]=1;
     function uline(c){ var mm=meta(c.id),txt=(mm.unlock||'').replace(/解锁等级：\d+；?/,'');
+      if(!txt&&c.unlockTraitCount)txt='开出 '+c.unlockTraitCount+' 条非单人羁绊（保底解锁，升对应人口即必定拿到）';
       return '<div class="unlockline"><b>'+esc(mm.name)+'</b>'+(coreIds[c.id]?'<span class="augbadge gold">优先保</span>':'')+'：'+esc(txt)+
         '<div style="color:var(--cyan);font-size:11px;margin-top:2px">建议：'+prep(mm.unlock||'')+'</div></div>'; }
     var ul='<div>';
@@ -2005,11 +2156,28 @@ function renderVariants(b){
   return html;
 }
 
-/* ---------- 推荐海克斯（英雄强化 / 羁绊之冕 / 纹章限定，全部来自入库数据） ---------- */
+/* ---------- 推荐海克斯（英雄强化 / 羁绊之冕 / 纹章限定 / 节奏资源类） ---------- */
+/* 节奏资源类名称核自 op.gg 强化页（2026-12-20 抓取），效果以游戏内为准 */
+var AUG_POOL={
+  econD:['D个痛快！','DD街区','8级D干的传说'],
+  econGold:['对冲基金','资本利得','摇钱树','贸易中心'],
+  econXP:['升级咯！','耐心学习','清晰头脑','高瞻远瞩'],
+  itemIncome:['装备百宝袋','打捞桶','战时补给：暴风大剑','战时补给：女神之泪'],
+  itemFix:['潘朵拉的装备','潘朵拉的装备 II+'],
+  combatAD:['更要命的战刃','暴击符文','集中火力'],
+  combatAP:['更要命的帽子','魔法投掷','纺织魔法'],
+  combatGen:['飞升','玻璃大炮','属性叠属性'],
+  combatFront:['坚守防线','前线地基','应急护甲']
+};
 function renderAugments(board,sum){
   var e=ex(),abt=(e&&e.augByTrait)||{};
   var heroes=[];
-  board.forEach(function(c){ var m=meta(c.id); if(m&&m.heroAug)heroes.push({c:c,m:m}); });
+  // 英雄强化只给本阵核心：拿到它就要围绕该英雄构筑，只是包含不算
+  board.forEach(function(c){
+    var m=meta(c.id); if(!m||!m.heroAug)return;
+    var isCore=(sum.coreCarry&&sum.coreCarry.id===c.id)||(sum.coreTank&&sum.coreTank.id===c.id);
+    if(isCore)heroes.push({c:c,m:m});
+  });
   var coreIds={}; if(sum.coreCarry)coreIds[sum.coreCarry.id]=1; if(sum.coreTank)coreIds[sum.coreTank.id]=1;
   // 适配判断：英雄强化会改弈子定位，与本阵角色冲突的要警示
   function heroFit(h){
@@ -2032,6 +2200,8 @@ function renderAugments(board,sum){
       var pr=(tm.prismatic&&tm.prismatic[0])||null;
       var gapP=pr?pr-r.count:null;   // 门槛未入库时为 null，不编差值
       if(a.type==='棱彩'&&pr&&gapP<=0)return;   // 棱彩档已达成，无需再拿
+      // 棱彩任务类只给深耕本羁绊的阵容：差一档到顶或用户点名偏好，只是开着不算
+      if(a.type==='棱彩'&&!(r.tier>=(r.effTiers?r.effTiers.length-1:99)||state.traitPrefs.indexOf(r.trait.id)>=0))return;
       var nc=r.count+1,up=r.next&&nc>=r.next;
       crowns.push({a:a,r:r,up:up,nc:nc,gapP:gapP,tm:tm});
     });
@@ -2048,12 +2218,31 @@ function renderAugments(board,sum){
     var tm=tmeta(r.trait.id);
     if(tm&&tm.emblem&&tm.craftable===false&&!(state.emblems[r.trait.id]>0))emOnly.push(tm.name);
   });
+  // 节奏与资源类：按本阵结构判需求（赌狗D牌/冲人口/双C组件缺口/伤害类型战力/单坦前排）
+  var cats=[];
+  if(e&&e.augByTrait){
+    var coreC=(sum.coreCarry&&sum.coreCarry.cost)||4;
+    var rerollC=state.starPlan==='reroll'||coreC<=2;
+    var carriesC=board.filter(function(c){return c.role==='carry';});
+    var adN=0,apN=0;
+    carriesC.forEach(function(c){ var k=kitTags(meta(c.id)||{}); if(k.ad&&!k.ap)adN++; if(k.ap&&!k.ad)apN++; });
+    var tanksC=board.filter(function(c){return c.role==='tank';}).length;
+    if(rerollC)cats.push({t:'经济 · 赌狗D牌',n:AUG_POOL.econD.concat(AUG_POOL.econGold).slice(0,4),w:'低费追三靠慢D与利息，经济符文优先'});
+    if(state.level>=9)cats.push({t:'经济 · 冲人口',n:AUG_POOL.econXP.slice(0,4),w:'上9/10靠经验与经济符文，别把把D干'});
+    if(carriesC.length>=2)cats.push({t:'装备 · 组件缺口',n:AUG_POOL.itemIncome.concat(AUG_POOL.itemFix).slice(0,4),w:'双C满配组件缺口大，组件收入与改件类优先'});
+    if(!rerollC){
+      if(adN>apN)cats.push({t:'战力 · 物理系',n:AUG_POOL.combatAD.slice(0,3),w:'物理主C为主，拿AD/暴击类战力'});
+      else if(apN>adN)cats.push({t:'战力 · 法系',n:AUG_POOL.combatAP.slice(0,3),w:'法系主C为主，拿AP/法伤类战力'});
+      cats.push({t:'战力 · 通用',n:AUG_POOL.combatGen.slice(0,3),w:'标准节奏不靠经济，战力符文直接提强度'});
+      if(tanksC<=1)cats.push({t:'战力 · 前排',n:AUG_POOL.combatFront.slice(0,3),w:'单坦前排，补前排坦度类符文'});
+    }
+  }
   var html='<div class="strategy"><h4>推荐海克斯</h4>';
-  if(!heroes.length&&!crowns.length&&!emOnly.length){
+  if(!heroes.length&&!crowns.length&&!emOnly.length&&!cats.length){
     html+='<div class="strat-sec"><div class="sb" style="color:var(--dim)">本赛季暂无强化符文入库数据，以游戏内为准。</div></div></div>';
     return html;
   }
-  html+='<div class="strat-sec"><div class="sb" style="color:var(--dim)">英雄强化在2阶段出现，先看定位契合（坦克位转输出的慎拿）；之冕只列有升档收益的，已满档不列；棱彩巡演按距离标可追与否。以下仅列本阵容用得上、且已入库的强化。</div></div>';
+  html+='<div class="strat-sec"><div class="sb" style="color:var(--dim)">英雄强化只给本阵核心（围绕它构筑才拿），先看定位契合；棱彩任务类只给深耕该羁绊的阵容；之冕只列有升档收益的；节奏资源类按本阵需求给。名称核自 op.gg 强化页，效果以游戏内为准。</div></div>';
   if(heroes.length){
     var hb='';
     heroes.forEach(function(h){
@@ -2065,7 +2254,7 @@ function renderAugments(board,sum){
         (h.fit.tag?'<span class="augbadge '+h.fit.cls+'">'+h.fit.tag+'</span>':'')+'</div>'+
         '<div class="ad">给【'+esc(h.m.name)+'】（'+h.c.cost+'费）：'+esc(ha.augmentDesc||'')+' 拿到后本体技能替换为强化形态，装备按强化形态给。'+(h.fit.txt?'<em>'+h.fit.txt+'</em>。':'')+'</div></div></div>';
     });
-    html+='<div class="strat-sec"><div class="st">英雄强化（'+heroes.length+'个，2阶段 · 先看定位契合）</div><div class="sb">'+hb+'</div></div>';
+    html+='<div class="strat-sec"><div class="st">英雄强化（'+heroes.length+'个，仅本阵核心 · 2阶段）</div><div class="sb">'+hb+'</div></div>';
   }
   if(crowns.length){
     var cb='';
@@ -2096,6 +2285,14 @@ function renderAugments(board,sum){
     html+='<div class="strat-sec"><div class="st">纹章限定羁绊</div><div class="sb">'+
       emOnly.map(function(n){return '<div class="unlockline">【'+esc(n)+'】纹章不可合成，只能从强化符文/选秀获得；出现对应强化时优先拿，补羁绊最省人口。</div>';}).join('')+
       '</div></div>';
+  }
+  if(cats.length){
+    var cb2='';
+    cats.forEach(function(c){
+      cb2+='<div style="margin:8px 0"><div class="st">'+esc(c.t)+'</div><div class="sb">'+c.n.map(function(x){return esc(x);}).join('、')+
+        '<div style="color:var(--dim);font-size:11px;margin-top:2px">'+esc(c.w)+'</div></div></div>';
+    });
+    html+='<div class="strat-sec"><div class="st">节奏与资源类（按本阵需求）</div><div class="sb">'+cb2+'</div></div>';
   }
   html+='</div>';
   return html;
@@ -2138,6 +2335,8 @@ function openUnit(id,boardKey){
   var rc=costColor(m.cost);
   var src=icon('u',id);
   var its=itemsFor(id);
+  var kit=kitItems(id),whyMap={};
+  (kit.rec||[]).forEach(function(x){whyMap[x.id]=x.why;});
   // find emblems on this unit in current result
   var ems=[];
   if(state.result&&boardKey==='main'){ var b=state.result.boards[state.resTab]; if(b&&b.sum.placement)Object.keys(b.sum.placement).forEach(function(tid){ if(b.sum.placement[tid].indexOf(id)>=0)ems.push(tid); }); }
@@ -2158,20 +2357,23 @@ function openUnit(id,boardKey){
   if(m.heroAug){ html+='<div class="mv" id="heroText" style="display:none">'+esc(m.heroAug.variantAbility||'')+'<div style="color:var(--dim);font-size:11px;margin-top:5px">符文效果：'+esc(m.heroAug.augmentDesc||'')+'</div></div>'; }
   html+='</div>';
   // items
-  html+='<div class="msec"><div class="ml">最优装备'+(m.bisAlt?'（主C主坦优先满配）':'')+'</div>';
+  html+='<div class="msec"><div class="ml">推荐装备（按技能与攻击方式适配）</div>';
   if(ems.length){ html+='<div class="emnote">纹章占用 '+ems.length+' 个装备位：'+ems.map(function(tid){return esc((tmeta(tid)||{}).name)+'纹章';}).join('、')+'。'+(replaced.length?'推荐装顺延，'+replaced.map(function(x){return esc((imeta(x)||{}).name||x);}).join('、')+' 被替代。':'')+'</div>'; }
   slots.forEach(function(s,idx){
     if(s.em){ var tm=tmeta(s.em)||{},es=icon('i',s.em+'_emblem');
       html+='<div class="itemline"><div class="slot">位'+(idx+1)+'</div>'+(es?imgTag(es,'',tm.name):'')+'<div class="it"><b>'+esc(tm.name)+'纹章</b><div class="id">'+esc(tm.desc||'')+(tm.craftable?'':'（强化符文限定，不可合成）')+'</div></div></div>';
     } else { var im=imeta(s.item)||{},is=icon('i',s.item);
-      html+='<div class="itemline"><div class="slot">位'+(idx+1)+'</div>'+(is?imgTag(is,'',im.name):'')+'<div class="it"><b>'+esc(im.name||s.item)+'</b><div class="id">'+esc(im.desc||'')+'</div></div></div>';
+      var wy=whyMap[s.item],art=/^artifact_|^item_artifact_/.test(s.item);
+      html+='<div class="itemline"><div class="slot">位'+(idx+1)+'</div>'+(is?imgTag(is,'',im.name):'')+'<div class="it"><b>'+esc(im.name||s.item)+'</b>'+(art?'<span class="augbadge prism">神器·不可合成</span>':'')+'<div class="id">'+esc(im.desc||'')+'</div>'+
+        (wy?'<div class="id" style="color:var(--cyan)">适配：'+esc(wy.join('、'))+'</div>':'')+'</div></div>';
     }
   });
-  if(!m.bis||!m.bis.length)html+='<div style="font-size:11px;color:var(--dim2)">该弈子暂无主流出装统计，按定位与伤害类型给通用推荐。</div>';
-  if(m.bisAlt&&m.bisAlt.length){
-    html+='<div class="ml" style="margin-top:10px">备选装备（拿不到最优时）</div>';
-    m.bisAlt.forEach(function(it){var im=imeta(it)||{},is=icon('i',it);html+='<div class="itemline">'+(is?imgTag(is,'',im.name):'')+'<div class="it"><b>'+esc(im.name||it)+'</b><div class="id">'+esc(im.desc||'')+'</div></div></div>';});
+  if(m.bis&&m.bis.length)html+='<div style="font-size:11px;color:var(--dim2);margin-top:6px">op.gg 统计最优（仅参考）：'+m.bis.map(function(x){return esc((imeta(x)||{}).name||x);}).join('、')+'</div>';
+  if(kit.alts&&kit.alts.length){
+    html+='<div class="ml" style="margin-top:10px">备选装备（与推荐不重复，拿不到时顶替）</div>';
+    kit.alts.forEach(function(x){var im=imeta(x.id)||{},is=icon('i',x.id),art=/^artifact_|^item_artifact_/.test(x.id);html+='<div class="itemline">'+(is?imgTag(is,'',im.name):'')+'<div class="it"><b>'+esc(im.name||x.id)+'</b>'+(art?'<span class="augbadge prism">神器·不可合成</span>':'')+'<div class="id">'+esc(im.desc||'')+'</div><div class="id" style="color:var(--cyan)">适配：'+esc(x.why.join('、'))+'</div></div></div>';});
   }
+  if((kit.rec||[]).concat(kit.alts||[]).some(function(x){return /^artifact_|^item_artifact_/.test(x.id);}))html+='<div style="font-size:11px;color:var(--dim2);margin-top:4px">神器类仅来自锻炉类符文/选秀/掉落，不可合成；拿不到时按备选顺延。</div>';
   html+='</div>';
   // unlock
   if(m.locked&&m.unlock)html+='<div class="msec"><div class="ml">解锁条件</div><div class="unlockbox">'+esc(m.unlock)+'</div></div>';
@@ -2222,6 +2424,10 @@ function openRef(id){
   var items={}; cp.units.forEach(function(u){ items[u.id]=u.items||[]; });
   var stars={}; cp.units.forEach(function(u){ stars[u.id]=u.star||1; });
   var sum=JCC.summarize(season(),board,{},cp.level,{stars:stars}); sum._board=board;
+  var ccu=cp.units.find(function(u){return u.isCore&&u.role==='carry';});
+  var ctu=cp.units.find(function(u){return u.isCore&&u.role==='tank';});
+  if(ccu){var cu=board.find(function(c){return c.id===ccu.id;});if(cu)sum.coreCarry=cu;}
+  if(ctu){var tu=board.find(function(c){return c.id===ctu.id;});if(tu)sum.coreTank=tu;}
   var html='<div class="restabs"><button id="refBack">← 返回列表</button><button class="on">'+esc(cp.name)+' · '+cp.level+'人口</button></div>';
   html+='<div class="compwrap"><div class="boardcol">'+
     renderBoard(board,null,{title:esc(cp.name)+' · 成型',items:items,stars:stars,boardKey:'ref'})+
