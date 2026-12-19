@@ -269,6 +269,18 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
   .mcard{padding:14px}
   .compwrap{gap:10px}
 }
+.augcard{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:9px 11px;margin:6px 0}
+.augcard img{width:38px;height:38px;border-radius:7px;flex:none}
+.augcard .an{font-size:13px;color:var(--gold2);font-weight:600}
+.augcard .ad{font-size:12px;color:var(--txt);line-height:1.6;margin-top:3px}
+.augbadge{display:inline-block;font-size:10px;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.augbadge.silver{background:#3a4150;color:#cfd6e4}
+.augbadge.gold{background:var(--gold);color:#1a1206}
+.augbadge.up{background:#1f4d3a;color:#7fe0b0}
+.augbadge.prism{background:#4a3a7a;color:#c9b8ff}
+.augrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12px}
+.augrow:last-child{border-bottom:none}
+.augrow b{color:var(--gold2);font-size:13px}
 @media(pointer:coarse){
   .emrow .step button{width:34px;height:34px;font-size:18px}
   .emrow .step b{width:22px;font-size:15px}
@@ -350,7 +362,7 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
 <li><b>弈子偏好</b>：点弈子切状态，想用 → 必用 → 不用，再点取消。必用是硬约束，不用直接出池。</li>
 <li><b>纹章</b>：加减号填张数，可为 0。每条纹章下方标注合成配方或「强化符文限定」。</li>
 <li>选主人口（默认 8）与两个费用开关，点「生成阵容」。三样输入全空也能解，按羁绊个数最多出方案。</li>
-<li>右侧出三套方案（主推＋两备选），每套含棋盘、羁绊栏、运营思路、人口±1 变阵。点弈子看技能、装备、解锁详情。「主流阵容参考」页是 op.gg 统计阵容，可当运营模板。</li>
+<li>右侧出三套方案（主推＋两备选），每套含棋盘、推荐海克斯、羁绊栏、运营思路（含解锁时间线）、人口±1 变阵。点弈子看技能、装备、解锁详情。「主流阵容参考」页是 op.gg 统计阵容，可当运营模板。</li>
 </ol>
 <p class="dim">窄屏（iPad 竖屏 / 手机）下输入面板收在左侧抽屉里，点顶栏「输入设置」打开，生成后自动收起。「清空」一键重置全部输入。</p>
 <h3>方案怎么排序</h3>
@@ -378,6 +390,11 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
 <li>纹章占装备位：挂纹章的弈子棋盘上纹章占第一格（金边），推荐装顺延，详情写明第几件被替代。</li>
 <li>纳什男爵 7 费占 2 人口；娑娜乐队每局随机，只登记本体不拆变体。</li>
 <li><b>解锁规划</b>：需解锁的弈子棋盘带「锁」标，详情与运营段列条件。变阵只沿用主阵容已解锁的牌；三套方案是不同开局规划，选定一套走到底，中途换套要重新解锁。</li>
+</ul>
+<h3>推荐海克斯与解锁时间线</h3>
+<ul>
+<li><b>推荐海克斯</b>在棋盘下方，只列本阵容用得上且已入库的强化：①英雄强化（S19 入库 7 个，2阶段出现，标银色/金色，拿到后本体技能替换为强化形态）；②羁绊强化（16 条羁绊有入库：之冕逐个标注拿后能否升档、距下一档差几；离子火花/五杀乐队/心之钢/真实伤害/K/DA 五条另有「棱彩巡演」，开启棱彩档并标注门槛）；③纹章限定羁绊（纹章不可合成、只能从强化/选秀拿的，提示优先拿）。S16/S18/S11 暂无强化入库数据，页面会直说。</li>
+<li><b>解锁时间线</b>在运营思路内：需解锁弈子按人口节点分组（如「7级节点」），无等级门槛的单列；每条附过渡期准备建议（装备先给打工仔/追2星/存钱/累计计数尽早攒），主C主坦标「优先保」。建议由解锁条件文本推导，具体时机看血量与来牌。</li>
 </ul>
 <h3>四个赛季</h3>
 <ul>
@@ -1919,17 +1936,34 @@ function buildStrategy(board,sum,level,refComp){
   var eqTxt='主C '+(carry?'<em>'+esc(meta(carry.id).name)+'</em>':'')+' 优先满3件输出装；主坦 '+(tank?'<em>'+esc(meta(tank.id).name)+'</em>':'')+' 拿肉装。'+
     (firstHolder?'前期装备先给 <em>'+esc(firstHolder)+'</em> 打工，核心来了再转给主C。':'前期装备先给打工仔过渡，核心来了再转移。')+(holders.length?'参考主流过渡：':'');
   secs.push({t:'装备给谁带',b:eqTxt+holdHtml});
-  // 2.5 强化符文推荐（羁绊强化类）
-  var e=ex(),abt=(e&&e.augByTrait)||{},augRec=[];
-  sum.rows.forEach(function(r){ if(r.tier>0&&abt[r.trait.id])abt[r.trait.id].forEach(function(a){if(augRec.indexOf(a.name)<0)augRec.push(a.name);}); });
-  if(augRec.length){ secs.push({t:'强化符文推荐（羁绊强化类）',b:'优先拿能补羁绊的：<em>'+augRec.slice(0,6).join('、')+'</em>。之冕直接给该羁绊+1层，棱彩巡演解锁对应羁绊的终极效果。'}); }
-  // 3 解锁规划
+  // 3 解锁时间线（按人口节点分组，附过渡期准备建议）
   var locked=board.filter(function(c){var mm=meta(c.id);return mm&&mm.locked&&mm.unlock;});
   if(locked.length){
+    function ulv(c){ if(c.unlockLevel)return c.unlockLevel; var m2=/解锁等级：(\d+)/.exec(meta(c.id).unlock||''); return m2?+m2[1]:0; }
+    function prep(txt){
+      if(/登场了【霞】/.test(txt))return '过渡板保留霞，别卖';
+      if(/装备|锁子甲|携带/.test(txt))return '对应装备先给打工弈子穿着，解锁后转给本体';
+      if(/2星|星级/.test(txt))return '过渡期优先追2星、攒星级';
+      if(/金币|利息/.test(txt))return '节点前存钱吃利息，别D干';
+      if(/刷新/.test(txt))return '提前留好刷新次数';
+      if(/击杀|伤害|沉醉|应援|灵光|热度|珠光|名望/.test(txt))return '累计型条件，尽早开始攒，别拖到后期';
+      if(/不同的|独特/.test(txt))return '过渡期尽量上不同弈子，凑种类/星级数';
+      return '按条件提前凑，达成后弈子才进商店';
+    }
+    var byLv={},noLv=[];
+    locked.forEach(function(c){ var lv=ulv(c); if(lv)(byLv[lv]=byLv[lv]||[]).push(c); else noLv.push(c); });
+    var coreIds={}; if(cc)coreIds[cc.id]=1; if(ct)coreIds[ct.id]=1;
+    function uline(c){ var mm=meta(c.id),txt=(mm.unlock||'').replace(/解锁等级：\d+；?/,'');
+      return '<div class="unlockline"><b>'+esc(mm.name)+'</b>'+(coreIds[c.id]?'<span class="augbadge gold">优先保</span>':'')+'：'+esc(txt)+
+        '<div style="color:var(--cyan);font-size:11px;margin-top:2px">建议：'+prep(mm.unlock||'')+'</div></div>'; }
     var ul='<div>';
-    locked.forEach(function(c){ var mm=meta(c.id); ul+='<div class="unlockline"><b>'+esc(mm.name)+'</b>：'+esc(mm.unlock)+'</div>'; });
-    ul+='</div><div style="font-size:12px;color:var(--dim);margin-top:4px">前期按解锁条件留对应弈子与组件，条件达成后该弈子才会进商店；没解锁前用同羁绊低费卡顶替。变阵只沿用本套已解锁的牌，不会要你重新解锁。需解锁的牌越多前期越卡，优先保主C主坦的解锁。</div>';
-    secs.push({t:'解锁规划（'+locked.length+'张需解锁）',b:ul});
+    Object.keys(byLv).map(Number).sort(function(a,b){return a-b;}).forEach(function(lv){
+      ul+='<div class="st" style="margin-top:8px">'+lv+'级节点 · 升到'+lv+'级前把条件做完</div>';
+      byLv[lv].forEach(function(c){ ul+=uline(c); });
+    });
+    if(noLv.length){ ul+='<div class="st" style="margin-top:8px">无等级门槛 · 过渡期顺手达成</div>'; noLv.forEach(function(c){ ul+=uline(c); }); }
+    ul+='</div><div style="font-size:12px;color:var(--dim);margin-top:6px">没解锁前用同羁绊低费卡顶替；需解锁的牌越多前期越卡，优先保主C主坦的解锁。变阵只沿用本套已解锁的牌，不会要你重新解锁。</div>';
+    secs.push({t:'解锁时间线（'+locked.length+'张需解锁）',b:ul});
   }
   // K/DA 按总星级计层
   if(board.some(function(c){return (c.traits||[]).indexOf('kda')>=0;})){
@@ -1988,6 +2022,82 @@ function renderVariants(b){
   return html;
 }
 
+/* ---------- 推荐海克斯（英雄强化 / 羁绊之冕 / 纹章限定，全部来自入库数据） ---------- */
+function renderAugments(board,sum){
+  var e=ex(),abt=(e&&e.augByTrait)||{};
+  var heroes=[];
+  board.forEach(function(c){ var m=meta(c.id); if(m&&m.heroAug)heroes.push({c:c,m:m}); });
+  var coreIds={}; if(sum.coreCarry)coreIds[sum.coreCarry.id]=1; if(sum.coreTank)coreIds[sum.coreTank.id]=1;
+  heroes.sort(function(a,b){ return (coreIds[b.c.id]?1:0)-(coreIds[a.c.id]?1:0)||b.c.cost-a.c.cost; });
+  var crowns=[];
+  sum.rows.forEach(function(r){
+    if(r.count<=0||!abt[r.trait.id])return;
+    abt[r.trait.id].forEach(function(a){
+      var nc=r.count+1,up=r.next&&nc>=r.next;
+      crowns.push({a:a,r:r,up:up,nc:nc});
+    });
+  });
+  function augRank(x){ return x.up?0:(x.a.type==='棱彩'?2:1); }
+  crowns.sort(function(a,b){ return augRank(a)-augRank(b)||b.r.tier-a.r.tier; });
+  var emOnly=[];
+  sum.rows.forEach(function(r){
+    if(r.tier<=0)return;
+    var tm=tmeta(r.trait.id);
+    if(tm&&tm.emblem&&tm.craftable===false&&!(state.emblems[r.trait.id]>0))emOnly.push(tm.name);
+  });
+  var html='<div class="strategy"><h4>推荐海克斯</h4>';
+  if(!heroes.length&&!crowns.length&&!emOnly.length){
+    html+='<div class="strat-sec"><div class="sb" style="color:var(--dim)">本赛季暂无强化符文入库数据，以游戏内为准。</div></div></div>';
+    return html;
+  }
+  html+='<div class="strat-sec"><div class="sb" style="color:var(--dim)">英雄强化在2阶段出现，先定核心再拿；羁绊之冕优先拿能升档的。以下仅列本阵容用得上、且已入库的强化。</div></div>';
+  if(heroes.length){
+    var hb='';
+    heroes.forEach(function(h){
+      var ha=h.m.heroAug,src=icon('u',h.c.id);
+      hb+='<div class="augcard">'+(src?imgTag(src,'',h.m.name):'')+'<div><div class="an">'+esc(ha.augmentName)+
+        '<span class="augbadge '+esc(ha.tier||'silver')+'">'+(ha.tier==='gold'?'金色':'银色')+'英雄强化</span>'+
+        '<span class="augbadge silver">'+esc(ha.stage||'2')+'阶段</span>'+
+        (coreIds[h.c.id]?'<span class="augbadge gold">核心相关</span>':'')+'</div>'+
+        '<div class="ad">给【'+esc(h.m.name)+'】（'+h.c.cost+'费）：'+esc(ha.augmentDesc||'')+' 拿到后本体技能替换为强化形态，装备按强化形态给。</div></div></div>';
+    });
+    html+='<div class="strat-sec"><div class="st">英雄强化（'+heroes.length+'个，2阶段优先看）</div><div class="sb">'+hb+'</div></div>';
+  }
+  if(crowns.length){
+    var cb='';
+    crowns.forEach(function(x){
+      var tm=tmeta(x.r.trait.id)||{},star=tm.countBy==='stars';
+      var eff,out,cls;
+      if(x.a.type==='棱彩'){
+        var pr=(tm.prismatic&&tm.prismatic[0])||null;
+        eff='开启【'+esc(tm.name)+'】棱彩档（终极效果）';
+        out=pr?'棱彩门槛'+pr+(star?'★':''):'棱彩档';
+        cls='prism';
+      } else if(x.a.type==='徽'){
+        eff='给1个【'+esc(tm.name)+'】纹章';
+        out=x.up?(x.r.tier===0?'可激活（'+x.r.next+'）':'可升第'+(x.r.tier+1)+'档'):'纹章入位';
+        cls=x.up?'up':'silver';
+      } else {
+        eff='【'+esc(tm.name)+'】计数+1'+(star?'（按总星级）':'');
+        if(x.up)out=x.r.tier===0?'可激活（'+x.r.next+'）':'可升第'+(x.r.tier+1)+'档（'+x.r.next+'）';
+        else out=x.r.next?'距下一档还差'+(x.r.next-x.nc):'已满档';
+        cls=x.up?'up':'silver';
+      }
+      cb+='<div class="augrow"><b>'+esc(x.a.name)+'</b><span>'+eff+'</span>'+
+        '<span class="augbadge '+cls+'">'+out+'</span>'+
+        '<span style="color:var(--dim2)">当前'+x.r.count+(star?'★':'')+'</span></div>';
+    });
+    html+='<div class="strat-sec"><div class="st">羁绊强化（之冕拿能升档的，棱彩巡演看门槛）</div><div class="sb">'+cb+'</div></div>';
+  }
+  if(emOnly.length){
+    html+='<div class="strat-sec"><div class="st">纹章限定羁绊</div><div class="sb">'+
+      emOnly.map(function(n){return '<div class="unlockline">【'+esc(n)+'】纹章不可合成，只能从强化符文/选秀获得；出现对应强化时优先拿，补羁绊最省人口。</div>';}).join('')+
+      '</div></div>';
+  }
+  html+='</div>';
+  return html;
+}
+
 /* ---------- results ---------- */
 function renderResults(){
   var res=state.result;
@@ -2008,7 +2118,7 @@ function renderResults(){
   var html='<div style="font-size:12px;color:var(--dim);margin-bottom:10px">三套方案是不同开局规划，选定一套后按其解锁条件走；中途换套意味着重新解锁，实战不现实。</div>'+
     '<div class="compwrap"><div class="boardcol">'+
     renderBoard(b.board,b.sum.placement,{title:'主推阵容 · '+state.level+'人口',stars:stars,boardKey:'main',coreIds:coreIds,spot:spot})+
-    renderStrategy(b.board,b.sum,state.level)+renderTransition(b.board)+renderVariants(b)+
+    renderAugments(b.board,b.sum)+renderStrategy(b.board,b.sum,state.level)+renderTransition(b.board)+renderVariants(b)+
     '</div><div class="sidecol">'+renderTraits(b.sum)+'</div></div>';
   $('results').innerHTML=html;
   bindUnits();
@@ -2108,7 +2218,7 @@ function openRef(id){
   var html='<div class="restabs"><button id="refBack">← 返回列表</button><button class="on">'+esc(cp.name)+' · '+cp.level+'人口</button></div>';
   html+='<div class="compwrap"><div class="boardcol">'+
     renderBoard(board,null,{title:esc(cp.name)+' · 成型',items:items,stars:stars,boardKey:'ref'})+
-    renderStrategy(board,sum,cp.level,cp)+renderLadder(cp)+
+    renderAugments(board,sum)+renderStrategy(board,sum,cp.level,cp)+renderLadder(cp)+
     '</div><div class="sidecol">'+renderTraits(sum)+'</div></div>';
   $('refBody').innerHTML=html;
   $('refBack').onclick=renderRefList;
