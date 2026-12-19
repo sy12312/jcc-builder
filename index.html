@@ -56,8 +56,9 @@ header .spacer{flex:1}
 .tchip:hover{border-color:var(--gold)}
 .tchip.on{background:#2a2410;border-color:var(--gold);color:var(--gold2)}
 .champgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-height:280px;overflow-y:auto}
-.ccell{position:relative;border-radius:7px;overflow:hidden;border:2px solid var(--line2);cursor:pointer;aspect-ratio:1;background:var(--panel2)}
-.ccell img{width:100%;height:100%;object-fit:cover;display:block}
+/* 方形格用 padding-bottom 实现：老内核不支持 aspect-ratio 时格子会被图片原始比例压成横条 */
+.ccell{position:relative;border-radius:7px;overflow:hidden;border:2px solid var(--line2);cursor:pointer;background:var(--panel2);height:0;padding-bottom:100%}
+.ccell img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;display:block}
 .ccell .cn{position:absolute;bottom:0;left:0;right:0;font-size:9px;text-align:center;background:rgba(0,0,0,.65);color:#fff;padding:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ccell .lock{position:absolute;top:1px;right:1px;font-size:9px;background:rgba(0,0,0,.7);border-radius:3px;padding:0 2px;color:var(--gold2)}
 .ccell.want{border-color:var(--cyan)}
@@ -102,7 +103,7 @@ header .spacer{flex:1}
 .hexcell.empty .hexbg{opacity:.25}
 .hexbg{position:absolute;top:0;left:3px;width:68px;height:68px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--line2)}
 .unit{position:absolute;top:0;left:3px;width:68px;height:68px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);overflow:hidden;cursor:pointer;border:none;padding:0;background:var(--panel2)}
-.unit img{width:100%;height:100%;object-fit:cover}
+.unit img{width:100%;height:100%;object-fit:cover;object-position:center 22%}
 .unit .ring{position:absolute;inset:0;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);box-shadow:inset 0 0 0 3px var(--rc,#9aa4b2)}
 .unit .star{position:absolute;top:2px;left:50%;transform:translateX(-50%);font-size:9px;color:var(--gold2);text-shadow:0 1px 2px #000;letter-spacing:-1px}
 .unit .cost{position:absolute;bottom:2px;right:6px;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000}
@@ -258,7 +259,7 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
   .hexrow.off{margin-left:22px}
   .hexcell{width:42px;height:52px}
   .hexbg,.unit{width:38px;height:38px;left:2px}
-  .unit .nm{font-size:7px;bottom:11px;padding:0 2px}
+  .unit .nm{font-size:8px;bottom:12px;padding:0 2px}
   .unit .cost{font-size:8px;right:4px;bottom:1px}
   .unit .star{font-size:7px}
   .roleflag{font-size:6px;top:1px;left:3px;padding:0 2px}
@@ -292,6 +293,12 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
   .champgrid{max-height:38vh}
   .emlist{max-height:34vh}
   .levelrow input[type=range]{height:28px}
+}
+@media(max-width:640px){
+  .champgrid{grid-template-columns:repeat(4,1fr);gap:6px;max-height:46vh}
+  .ccell .cn{font-size:10px;padding:2px 0}
+  .ccell .lock,.ccell .pb{font-size:10px}
+  .board.compact .unit .nm{font-size:8px;bottom:12px}
 }
 </style>
 
