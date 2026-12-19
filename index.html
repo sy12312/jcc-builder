@@ -219,6 +219,7 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
 .drawer-head b{color:var(--gold2);font-size:15px}
 .drawer-head button{background:var(--panel2);border:1px solid var(--line2);color:var(--dim);border-radius:6px;padding:6px 12px;font-size:13px}
 .drawer-backdrop{display:none}
+.controls select{background:var(--panel2);border:1px solid var(--line2);color:var(--txt);border-radius:6px;padding:7px 8px;font-size:13px}
 .btnrow{display:flex;gap:8px}
 .btnrow .genbtn{flex:1;width:auto}
 .resetbtn{background:var(--panel2);border:1px solid var(--line2);color:var(--dim);border-radius:8px;padding:0 14px;font-size:13px}
@@ -245,7 +246,7 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
   .content{padding:12px}
   .boardcol{min-width:0}
   .sidecol{width:100%}
-  .variant{min-width:0;max-width:none}
+  .variant{flex:1 1 340px;min-width:0;max-width:none}
   header{gap:8px;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top,0px))}
   header .logo{font-size:15px}
   header .logo small,header .patch{display:none}
@@ -279,6 +280,8 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
 .augbadge.gold{background:var(--gold);color:#1a1206}
 .augbadge.up{background:#1f4d3a;color:#7fe0b0}
 .augbadge.prism{background:#4a3a7a;color:#c9b8ff}
+.augbadge.warn{background:#5a2a2a;color:#ffb4b4}
+.augrow.low{opacity:.55}
 .augrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12px}
 .augrow:last-child{border-bottom:none}
 .augrow b{color:var(--gold2);font-size:13px}
@@ -298,7 +301,18 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
   .champgrid{grid-template-columns:repeat(4,1fr);gap:6px;max-height:46vh}
   .ccell .cn{font-size:10px;padding:2px 0}
   .ccell .lock,.ccell .pb{font-size:10px}
-  .board.compact .unit .nm{font-size:8px;bottom:12px}
+  /* 紧凑棋盘（过渡/变阵）缩到屏宽内完整放下，不再横向滚动裁切 */
+  .board.compact{padding:8px 4px}
+  .board.compact .hexrow{gap:2px;margin-bottom:2px}
+  .board.compact .hexrow.off{margin-left:20px}
+  .board.compact .hexcell{width:40px;height:48px}
+  .board.compact .hexbg,.board.compact .unit{width:36px;height:36px;left:2px}
+  .board.compact .unit .nm{font-size:8px;bottom:12px;padding:0 1px}
+  .board.compact .unit .cost{font-size:7px;right:3px;bottom:1px}
+  .board.compact .unit .star{font-size:6px}
+  .board.compact .roleflag{font-size:6px;top:1px;left:2px;padding:0 2px}
+  .board.compact .unititems{height:10px;gap:1px}
+  .board.compact .unititems img{width:9px;height:9px}
 }
 </style>
 
@@ -321,6 +335,7 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
     <div class="ctl-sec">
       <h3>人口 <span class="cnt" id="lvHint"></span></h3>
       <div class="levelrow"><input type="range" id="levelRange" min="6" max="10" value="8"><span class="lv" id="levelNum">8</span></div>
+      <div class="levelrow" style="margin-top:8px"><label for="starPlan" style="font-size:12px;color:var(--dim);white-space:nowrap">星级假设</label><select id="starPlan" style="flex:1"><option value="two">全2星 · 标准成型</option><option value="reroll">低费3星 · 赌狗</option><option value="one">全1星 · 前期对照</option></select></div>
     </div>
     <div class="ctl-sec">
       <h3>羁绊偏好 <span class="cnt">可多选 · 深度优先</span></h3>
@@ -394,13 +409,14 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
 <li><b>单人专属羁绊只列效果，绝不计入羁绊个数</b>，全赛季一致；其效果纳入装备与运营考量。</li>
 <li>S19/S16 单人即可激活的多人羁绊（阈值 1，如心之钢、R&B）计入个数；S18/S11 只算 2 人及以上层数。</li>
 <li><b>K/DA 按成员总星级计层</b>（3/5/7/10/13/15/21 星），不是人数；要升档得追 2/3 星。</li>
+<li><b>星级假设</b>（人口区三档）：默认全2星＝标准成型；赌狗＝3费及以下3星、高费2星；全1星仅作前期对照。K/DA 等按星计层的羁绊按该假设求和，棋盘星徽与羁绊栏同步显示，切换后自动重算。参考阵容用真实统计星级，不受影响。</li>
 <li>纹章占装备位：挂纹章的弈子棋盘上纹章占第一格（金边），推荐装顺延，详情写明第几件被替代。</li>
 <li>纳什男爵 7 费占 2 人口；娑娜乐队每局随机，只登记本体不拆变体。</li>
 <li><b>解锁规划</b>：需解锁的弈子棋盘带「锁」标，详情与运营段列条件。变阵只沿用主阵容已解锁的牌；三套方案是不同开局规划，选定一套走到底，中途换套要重新解锁。</li>
 </ul>
 <h3>推荐海克斯与解锁时间线</h3>
 <ul>
-<li><b>推荐海克斯</b>在棋盘下方，只列本阵容用得上且已入库的强化：①英雄强化（S19 入库 7 个，2阶段出现，标银色/金色，拿到后本体技能替换为强化形态）；②羁绊强化（16 条羁绊有入库：之冕逐个标注拿后能否升档、距下一档差几；离子火花/五杀乐队/心之钢/真实伤害/K/DA 五条另有「棱彩巡演」，开启棱彩档并标注门槛）；③纹章限定羁绊（纹章不可合成、只能从强化/选秀拿的，提示优先拿）。S16/S18/S11 暂无强化入库数据，页面会直说。</li>
+<li><b>推荐海克斯</b>在棋盘下方，只列本阵容用得上且已入库的强化：①英雄强化（S19 入库 7 个，2阶段出现，标银色/金色，拿到后本体技能替换为强化形态）；②羁绊强化（16 条羁绊有入库：之冕只列有升档收益的——能升档排前、差1~2档标可考虑、差更多标收益低并淡化、已满档不列；离子火花/五杀乐队/心之钢/真实伤害/K/DA 五条另有「棱彩巡演」，距棱彩门槛≤4 标可追、更远标上限向成型后再追、门槛未入库的直说以游戏内为准）；③纹章限定羁绊（纹章不可合成、只能从强化/选秀拿的，提示优先拿）。英雄强化另做定位适配：本阵坦克位而强化转输出的标「定位冲突·另补主坦」，输出位契合的标「契合输出位」，冲突的排最后。S16/S18/S11 暂无强化入库数据，页面会直说。</li>
 <li><b>解锁时间线</b>在运营思路内：需解锁弈子按人口节点分组（如「7级节点」），无等级门槛的单列；每条附过渡期准备建议（装备先给打工仔/追2星/存钱/累计计数尽早攒），主C主坦标「优先保」。建议由解锁条件文本推导，具体时机看血量与来牌。</li>
 </ul>
 <h3>四个赛季</h3>
@@ -1194,6 +1210,13 @@ function variant(season, board, target, emblems, mode, focus, opts){
 
 function solve(season, level, emblems, opts){
   opts=opts||{};
+  // 星级假设：K/DA 等按星计层的羁绊以成员星级求和。默认全2星（标准成型）；
+  // reroll＝≤3费3星、高费2星；one＝全1星仅作前期对照。调用方显式传 stars（参考阵容真实星级）时优先。
+  if(!opts.stars){
+    var plan=opts.starPlan||'two', st={};
+    season.champions.forEach(function(c){ st[c.id]=plan==='one'?1:(plan==='reroll'?(c.cost<=3?3:2):2); });
+    var o3={}; Object.keys(opts).forEach(function(k){o3[k]=opts[k];}); o3.stars=st; opts=o3;
+  }
   var em={};
   Object.keys(emblems||{}).forEach(function(k){ if(emblems[k]>0) em[k]=emblems[k]; });
   emblems=em;
@@ -1718,7 +1741,7 @@ var S11_EXTRA={"meta":{"ahri":{"name":"阿狸","cost":1,"role":"carry","range":4
 var JCC=globalThis.__JCC__;
 var EXTRA={};
 ['s19','s16','s18','s11'].forEach(function(sid){ var g=globalThis[sid.toUpperCase()+'_EXTRA']; if(g)EXTRA[sid]=g; });
-var state={seasonId:'s19',level:8,emblems:{},traitPrefs:[],pref:{},banFiveToggle:true,banFourToggle:true,
+var state={seasonId:'s19',level:8,emblems:{},traitPrefs:[],pref:{},banFiveToggle:true,banFourToggle:true,starPlan:'two',
   traitSearch:'',champSearch:'',view:'solver',resTab:0,refTab:0,result:null};
 
 var $=function(id){return document.getElementById(id);};
@@ -1726,7 +1749,7 @@ var $=function(id){return document.getElementById(id);};
 var LS_KEY='jcc-builder-v1';
 function persist(){
   try{
-    localStorage.setItem(LS_KEY,JSON.stringify({seasonId:state.seasonId,level:state.level,emblems:state.emblems,traitPrefs:state.traitPrefs,pref:state.pref,banFiveToggle:state.banFiveToggle,banFourToggle:state.banFourToggle,resTab:state.resTab,view:state.view,result:state.result},function(k,v){return k==='_board'?undefined:v;}));
+    localStorage.setItem(LS_KEY,JSON.stringify({seasonId:state.seasonId,level:state.level,emblems:state.emblems,traitPrefs:state.traitPrefs,pref:state.pref,banFiveToggle:state.banFiveToggle,banFourToggle:state.banFourToggle,starPlan:state.starPlan,resTab:state.resTab,view:state.view,result:state.result},function(k,v){return k==='_board'?undefined:v;}));
   }catch(e){}
 }
 function loadSaved(){ try{ var raw=localStorage.getItem(LS_KEY); return raw?JSON.parse(raw):null; }catch(e){ return null; } }
@@ -1898,7 +1921,7 @@ function buildStrategy(board,sum,level,refComp){
     if(rc)cc={id:rc.id,cost:(meta(rc.id)||{}).cost}; if(rt)ct={id:rt.id};
   }
   var core=(cc&&cc.cost)||sum.coreCost||4;
-  var reroll=refComp?!!refComp.isReroll:(core<=2||(m&&m.isReroll&&core<=3));
+  var reroll=state.starPlan==='reroll'||(refComp?!!refComp.isReroll:(core<=2||(m&&m.isReroll&&core<=3)));
   var secs=[];
   // 1 升级与D牌
   var lvTxt;
@@ -1906,7 +1929,7 @@ function buildStrategy(board,sum,level,refComp){
     var cn=cc&&meta(cc.id)?meta(cc.id).name:'低费核心';
     lvTxt='赌狗节奏：<em>先在低人口把核心追到三星，再升人口补羁绊</em>，这是根本，别本末倒置。2-1升4、2-5升5，'+
       '卡在5/6级攒50金吃利息慢D，把 <em>'+esc(cn)+'</em> 等低费核心搜到三星；'+
-      '核心三星后再升7/8/9补羁绊开高档。'+(core<=2?'核心'+core+'费在5/6级D牌概率最高，三星前别急着升人口。':'');
+      '核心三星后再升7/8/9补羁绊开高档。'+(core<=2?'核心'+core+'费在5/6级D牌概率最高，三星前别急着升人口。':(core===3?'3费核心6级开始D、7级补齐三星与羁绊，别在5级硬D。':''));
   } else if(core>=5){
     lvTxt='速9节奏：2-1升4、2-5升5、3-2升6稳血；<em>4-1升7</em>小D找2费2星过渡，<em>4-5升8</em>、<em>5-1升9</em>大D找5费核心。血量健康就攒钱上9，血量低则在8级D2星4费止损。';
   } else {
@@ -1974,7 +1997,10 @@ function buildStrategy(board,sum,level,refComp){
   }
   // K/DA 按总星级计层
   if(board.some(function(c){return (c.traits||[]).indexOf('kda')>=0;})){
-    secs.push({t:'K/DA 按总星级',b:'K/DA 档位看成员<em>总星级</em>而非人数（3/5/7/10/13/15/21 星）。1 星时星数=人数，要升档得追 2/3 星，棱彩 21 星需成员高星。D牌与装备优先保 K/DA 核心追星，别只凑人数。'});
+    var kr=sum.byId.kda||{count:0,tier:0};
+    var km=board.filter(function(c){return (c.traits||[]).indexOf('kda')>=0;}).length;
+    var planTxt=state.starPlan==='one'?'全1星':(state.starPlan==='reroll'?'低费3星、高费2星':'全2星');
+    secs.push({t:'K/DA 按总星级',b:'K/DA 档位看成员<em>总星级</em>而非人数（3/5/7/10/13/15/21 星）。当前按<em>'+planTxt+'</em>计：'+km+' 名成员 = <em>'+kr.count+' 星</em>'+(kr.tier?'，第'+kr.tier+'档':'，未激活')+'。要升档得追 2/3 星，棱彩 21 星需成员高星；D牌与装备优先保 K/DA 核心追星，别只凑人数。换「星级假设」会按新口径重算。'});
   }
   // 按羁绊数保底解锁（史密奇＝9条）
   var guaranteed=season().champions.filter(function(c){return c.unlockTraitCount&&sum.activeCount>=c.unlockTraitCount;});
@@ -2021,7 +2047,7 @@ function renderVariants(b){
   if(!b.variants||!b.variants.length)return '';
   var html='<div class="variants">';
   b.variants.forEach(function(v){
-    var stars={}; v.board.forEach(function(c){stars[c.id]=1;});
+    var stars=planStars(v.board);
     html+='<div class="variant"><div class="vh">'+v.level+'人口变阵 · 开'+v.sum.activeCount+'条羁绊 · 沿用已解锁</div>'+
       renderBoard(v.board,v.sum.placement,{title:'',items:null,stars:stars,boardKey:'v'+v.level,compact:true})+'</div>';
   });
@@ -2035,16 +2061,36 @@ function renderAugments(board,sum){
   var heroes=[];
   board.forEach(function(c){ var m=meta(c.id); if(m&&m.heroAug)heroes.push({c:c,m:m}); });
   var coreIds={}; if(sum.coreCarry)coreIds[sum.coreCarry.id]=1; if(sum.coreTank)coreIds[sum.coreTank.id]=1;
-  heroes.sort(function(a,b){ return (coreIds[b.c.id]?1:0)-(coreIds[a.c.id]?1:0)||b.c.cost-a.c.cost; });
+  // 适配判断：英雄强化会改弈子定位，与本阵角色冲突的要警示
+  function heroFit(h){
+    var conv=/成为\s*(一个)?\s*(远程)?\s*(物理|魔法)?\s*(战士|术师|射手|刺客|坦克)/.exec(h.m.heroAug.augmentDesc||'');
+    var toTank=conv&&/坦克/.test(conv[0]),toDmg=conv&&!toTank;
+    if(h.c.role==='tank'&&toDmg)return{cls:'warn',tag:'定位冲突',txt:'本阵坦克位，强化后转输出：拿它就要另补主坦'};
+    if(h.c.role==='carry'&&toTank)return{cls:'warn',tag:'定位冲突',txt:'本阵输出位，强化后转坦：慎拿'};
+    if(h.c.role==='carry'&&toDmg)return{cls:'up',tag:'契合输出位',txt:'契合输出位，强化后主C强度提升'};
+    if(h.c.role==='tank'&&toTank)return{cls:'up',tag:'契合坦克位',txt:'契合坦克位'};
+    return{cls:'',tag:'',txt:''};
+  }
+  heroes.forEach(function(h){ h.fit=heroFit(h); });
+  heroes.sort(function(a,b){ return (a.fit.cls==='warn'?1:0)-(b.fit.cls==='warn'?1:0)||(coreIds[b.c.id]?1:0)-(coreIds[a.c.id]?1:0)||b.c.cost-a.c.cost; });
   var crowns=[];
   sum.rows.forEach(function(r){
     if(r.count<=0||!abt[r.trait.id])return;
+    var tm=tmeta(r.trait.id)||{};
     abt[r.trait.id].forEach(function(a){
+      if(a.type!=='棱彩'&&!r.next)return;   // 已满档的之冕无收益，不列
+      var pr=(tm.prismatic&&tm.prismatic[0])||null;
+      var gapP=pr?pr-r.count:null;   // 门槛未入库时为 null，不编差值
+      if(a.type==='棱彩'&&pr&&gapP<=0)return;   // 棱彩档已达成，无需再拿
       var nc=r.count+1,up=r.next&&nc>=r.next;
-      crowns.push({a:a,r:r,up:up,nc:nc});
+      crowns.push({a:a,r:r,up:up,nc:nc,gapP:gapP,tm:tm});
     });
   });
-  function augRank(x){ return x.up?0:(x.a.type==='棱彩'?2:1); }
+  function augRank(x){
+    if(x.a.type==='棱彩')return (x.gapP==null||x.gapP<=4)?2:3;
+    if(x.up)return 0;
+    return (x.r.next-x.r.count)<=2?1:4;
+  }
   crowns.sort(function(a,b){ return augRank(a)-augRank(b)||b.r.tier-a.r.tier; });
   var emOnly=[];
   sum.rows.forEach(function(r){
@@ -2057,7 +2103,7 @@ function renderAugments(board,sum){
     html+='<div class="strat-sec"><div class="sb" style="color:var(--dim)">本赛季暂无强化符文入库数据，以游戏内为准。</div></div></div>';
     return html;
   }
-  html+='<div class="strat-sec"><div class="sb" style="color:var(--dim)">英雄强化在2阶段出现，先定核心再拿；羁绊之冕优先拿能升档的。以下仅列本阵容用得上、且已入库的强化。</div></div>';
+  html+='<div class="strat-sec"><div class="sb" style="color:var(--dim)">英雄强化在2阶段出现，先看定位契合（坦克位转输出的慎拿）；之冕只列有升档收益的，已满档不列；棱彩巡演按距离标可追与否。以下仅列本阵容用得上、且已入库的强化。</div></div>';
   if(heroes.length){
     var hb='';
     heroes.forEach(function(h){
@@ -2065,36 +2111,36 @@ function renderAugments(board,sum){
       hb+='<div class="augcard">'+(src?imgTag(src,'',h.m.name):'')+'<div><div class="an">'+esc(ha.augmentName)+
         '<span class="augbadge '+esc(ha.tier||'silver')+'">'+(ha.tier==='gold'?'金色':'银色')+'英雄强化</span>'+
         '<span class="augbadge silver">'+esc(ha.stage||'2')+'阶段</span>'+
-        (coreIds[h.c.id]?'<span class="augbadge gold">核心相关</span>':'')+'</div>'+
-        '<div class="ad">给【'+esc(h.m.name)+'】（'+h.c.cost+'费）：'+esc(ha.augmentDesc||'')+' 拿到后本体技能替换为强化形态，装备按强化形态给。</div></div></div>';
+        (coreIds[h.c.id]?'<span class="augbadge gold">核心相关</span>':'')+
+        (h.fit.tag?'<span class="augbadge '+h.fit.cls+'">'+h.fit.tag+'</span>':'')+'</div>'+
+        '<div class="ad">给【'+esc(h.m.name)+'】（'+h.c.cost+'费）：'+esc(ha.augmentDesc||'')+' 拿到后本体技能替换为强化形态，装备按强化形态给。'+(h.fit.txt?'<em>'+h.fit.txt+'</em>。':'')+'</div></div></div>';
     });
-    html+='<div class="strat-sec"><div class="st">英雄强化（'+heroes.length+'个，2阶段优先看）</div><div class="sb">'+hb+'</div></div>';
+    html+='<div class="strat-sec"><div class="st">英雄强化（'+heroes.length+'个，2阶段 · 先看定位契合）</div><div class="sb">'+hb+'</div></div>';
   }
   if(crowns.length){
     var cb='';
     crowns.forEach(function(x){
-      var tm=tmeta(x.r.trait.id)||{},star=tm.countBy==='stars';
-      var eff,out,cls;
+      var tm=x.tm,star=tm.countBy==='stars';
+      var eff,out,cls,low=false;
       if(x.a.type==='棱彩'){
-        var pr=(tm.prismatic&&tm.prismatic[0])||null;
         eff='开启【'+esc(tm.name)+'】棱彩档（终极效果）';
-        out=pr?'棱彩门槛'+pr+(star?'★':''):'棱彩档';
-        cls='prism';
+        if(x.gapP==null){out='棱彩门槛以游戏内为准';cls='prism';}
+        else if(x.gapP<=4){out='可追（差'+x.gapP+(star?'★':'')+'）';cls='prism';}
+        else{out='上限向 · 差'+x.gapP+(star?'★':'')+'，成型后再追';cls='prism';low=true;}
       } else if(x.a.type==='徽'){
         eff='给1个【'+esc(tm.name)+'】纹章';
         out=x.up?(x.r.tier===0?'可激活（'+x.r.next+'）':'可升第'+(x.r.tier+1)+'档'):'纹章入位';
         cls=x.up?'up':'silver';
       } else {
         eff='【'+esc(tm.name)+'】计数+1'+(star?'（按总星级）':'');
-        if(x.up)out=x.r.tier===0?'可激活（'+x.r.next+'）':'可升第'+(x.r.tier+1)+'档（'+x.r.next+'）';
-        else out=x.r.next?'距下一档还差'+(x.r.next-x.nc):'已满档';
-        cls=x.up?'up':'silver';
+        if(x.up){out=x.r.tier===0?'可激活（'+x.r.next+'）':'可升第'+(x.r.tier+1)+'档（'+x.r.next+'）';cls='up';}
+        else{var g=x.r.next-x.nc;out=g<=2?'差'+g+'升档，可考虑':'差'+g+'升档，收益低';cls='silver';low=g>2;}
       }
-      cb+='<div class="augrow"><b>'+esc(x.a.name)+'</b><span>'+eff+'</span>'+
+      cb+='<div class="augrow'+(low?' low':'')+'"><b>'+esc(x.a.name)+'</b><span>'+eff+'</span>'+
         '<span class="augbadge '+cls+'">'+out+'</span>'+
         '<span style="color:var(--dim2)">当前'+x.r.count+(star?'★':'')+'</span></div>';
     });
-    html+='<div class="strat-sec"><div class="st">羁绊强化（之冕拿能升档的，棱彩巡演看门槛）</div><div class="sb">'+cb+'</div></div>';
+    html+='<div class="strat-sec"><div class="st">羁绊强化（之冕只列有升档收益的，棱彩按距离标可追）</div><div class="sb">'+cb+'</div></div>';
   }
   if(emOnly.length){
     html+='<div class="strat-sec"><div class="st">纹章限定羁绊</div><div class="sb">'+
@@ -2104,6 +2150,10 @@ function renderAugments(board,sum){
   html+='</div>';
   return html;
 }
+
+/* ---------- 星级假设：棋盘星徽与求解口径同源 ---------- */
+function planStar(cost){ return state.starPlan==='one'?1:(state.starPlan==='reroll'?(cost<=3?3:2):2); }
+function planStars(board){ var s={}; board.forEach(function(c){ s[c.id]=planStar(c.cost); }); return s; }
 
 /* ---------- results ---------- */
 function renderResults(){
@@ -2116,7 +2166,7 @@ function renderResults(){
   $('resTabs').innerHTML=tabs;
   var b=res.boards[state.resTab]||res.boards[0];
   b.sum._board=b.board;
-  var stars={}; b.board.forEach(function(c){stars[c.id]=1;});
+  var stars=planStars(b.board);
   var cp=res.carryPicks||(season().rules&&season().rules.carryPicks)||{};
   Object.keys(cp).forEach(function(t){var id=Array.isArray(cp[t])?cp[t][0]:cp[t];var u=b.board.find(function(c){return c.id===id;});if(u)b.sum.coreCarry=u;});
   var coreIds={carry:b.sum.coreCarry&&b.sum.coreCarry.id,tank:b.sum.coreTank&&b.sum.coreTank.id};
@@ -2315,13 +2365,13 @@ function renderPrefSummary(){
 function buildOpts(){
   var lock=[],ban=[],prefer=[];
   Object.keys(state.pref).forEach(function(id){ if(state.pref[id]==='must')lock.push(id); else if(state.pref[id]==='ban')ban.push(id); else if(state.pref[id]==='want')prefer.push(id); });
-  return {traitPrefs:state.traitPrefs,lock:lock,ban:ban,prefer:prefer,banFiveToggle:state.banFiveToggle,banFourToggle:state.banFourToggle};
+  return {traitPrefs:state.traitPrefs,lock:lock,ban:ban,prefer:prefer,banFiveToggle:state.banFiveToggle,banFourToggle:state.banFourToggle,starPlan:state.starPlan};
 }
-function generate(){
+function generate(keepDrawer){
   var btn=$('genBtn'); btn.disabled=true; btn.textContent='求解中…';
   setTimeout(function(){
     try{ state.result=JCC.solve(season(),state.level,state.emblems,buildOpts()); state.resTab=0; renderResults(); persist();
-      if(isNarrow()){ setDrawer(false); document.querySelector('.content').scrollIntoView({behavior:'smooth'}); } }
+      if(isNarrow()&&!keepDrawer){ setDrawer(false); document.querySelector('.content').scrollIntoView({behavior:'smooth'}); } }
     catch(e){ $('results').innerHTML='<div class="hint">求解出错：'+esc(e.message)+'</div>'; }
     btn.disabled=false; btn.textContent='生成阵容';
   },30);
@@ -2366,6 +2416,7 @@ $('traitSearch').oninput=function(){ state.traitSearch=this.value; renderTraitPi
 $('champSearch').oninput=function(){ state.champSearch=this.value; renderChampPicker(); };
 $('banFive').onchange=function(){ state.banFiveToggle=this.checked; persist(); };
 $('banFour').onchange=function(){ state.banFourToggle=this.checked; persist(); };
+$('starPlan').onchange=function(){ state.starPlan=this.value; persist(); if(state.result)generate(true); };
 $('genBtn').onclick=generate;
 $('viewSolver').onclick=function(){ setView('solver'); };
 $('viewRef').onclick=function(){ setView('ref'); };
@@ -2401,7 +2452,9 @@ if(saved){
   state.emblems={}; Object.keys(saved.emblems||{}).forEach(function(id){ if(s.traits.some(function(t){return t.id===id;}))state.emblems[id]=saved.emblems[id]; });
   if(typeof saved.banFiveToggle==='boolean')state.banFiveToggle=saved.banFiveToggle;
   if(typeof saved.banFourToggle==='boolean')state.banFourToggle=saved.banFourToggle;
+  if(['two','reroll','one'].indexOf(saved.starPlan)>=0)state.starPlan=saved.starPlan;
   $('banFive').checked=state.banFiveToggle; $('banFour').checked=state.banFourToggle;
+  $('starPlan').value=state.starPlan;
   renderLevels(); renderTraitPicker(); renderChampPicker(); renderEmblems(); renderPrefSummary();
   if(saved.result&&saved.result.boards&&saved.result.boards.length){
     state.result=saved.result; state.resTab=Math.min(saved.resTab||0,saved.result.boards.length-1); renderResults();
