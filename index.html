@@ -339,7 +339,7 @@ button,.tchip,.ccell,.refcard,.unit{touch-action:manipulation}
       <div class="levelrow" style="margin-top:8px"><label for="starPlan" style="font-size:12px;color:var(--dim);white-space:nowrap">星级假设</label><select id="starPlan" style="flex:1"><option value="two">全2星 · 标准成型</option><option value="reroll">低费3星 · 赌狗</option><option value="one">全1星 · 前期对照</option></select></div>
     </div>
     <div class="ctl-sec">
-      <h3>羁绊偏好 <span class="cnt">可多选 · 深度优先</span></h3>
+      <h3>羁绊偏好 <span class="cnt">可多选 · 偏好优先</span></h3>
       <input class="search" id="traitSearch" placeholder="搜索羁绊…">
       <div class="traitgrid" id="traitPicker"></div>
     </div>
@@ -915,7 +915,7 @@ function summarize(season, champList, emblems, level, opts){
     if(!core) return;
     core.traits.forEach(function(tid){
       var r=byId[tid]; if(!r||r.tier<=0) return;
-      coreStatScore+=traitStatMag(r.trait,r.tier);
+      coreStatScore+=traitStatMag(r.trait,r.tier,season.id);
     });
   });
   // 按激活羁绊数解锁的牌（史密奇＝9条非单人羁绊）：门槛须由**其他弈子**凑满——解锁前手里没有本体，
@@ -946,18 +946,15 @@ function summarize(season, champList, emblems, level, opts){
 
 // 羁绊某档给成员的属性量：优先取「【X】获得N%」的成员值，否则取首个百分比；护盾/生命_flat 折算
 var _magCache={};
-function traitStatMag(tr,tier){
-  var key=tr.id+':'+tier;
+function traitStatMag(tr,tier,sid){
+  var key=(sid||'')+':'+tr.id+':'+tier;
   if(_magCache[key]!=null)return _magCache[key];
   var txt=(tr.tierText&&tr.tierText[tier-1])||'';
   if(!txt){
-    // 引擎 trait 不带 tierText 时查 EXTRA.traitMeta
-    var sides=['S19','S16','S18','S11'];
-    for(var si=0;si<sides.length&&!txt;si++){
-      var E=globalThis[sides[si]+'_EXTRA'];
-      var tm=E&&E.traitMeta&&E.traitMeta[tr.id];
-      if(tm&&tm.tierText&&tm.tierText[tier-1])txt=tm.tierText[tier-1];
-    }
+    // 引擎 trait 不带 tierText 时查本赛季 EXTRA.traitMeta（跨赛季同 id 不串）
+    var E=globalThis[(sid||'S19').toUpperCase()+'_EXTRA'];
+    var tm=E&&E.traitMeta&&E.traitMeta[tr.id];
+    if(tm&&tm.tierText&&tm.tierText[tier-1])txt=tm.tierText[tier-1];
   }
   var m=txt.match(/【[^】]+】获得\s*(\d+(?:\.\d+)?)%/);
   var pct=m?+m[1]:+((txt.match(/(\d+(?:\.\d+)?)%/)||[])[1]||0);
@@ -995,10 +992,10 @@ function keyFor(sum, mode, focus){
   for(var vi=0;vi<vec.length;vi++) vecSum += vec[vi];
   var cs=sum.coreStatScore||0;
   var base;
-  // 核心属性分（坦度+输出）最先；羁绊只保激活广度与层数和，不再追深度；用户焦点向量作转向
+  // 用户点名偏好最先（他的输入不可被属性分覆盖）；无偏好时核心属性分最先；羁绊保激活不追深度
   if(mode==='count') base=[cs, sum.activeCount, sum.tierSum];
-  else if(mode==='mixed') base=[cs, vecSum+sum.activeCount].concat(vec).concat([sum.activeCount, sum.tierSum]);
-  else base=[cs].concat(vec).concat([sum.activeCount, sum.tierSum]);
+  else if(mode==='mixed') base=vec.concat([cs, vecSum+sum.activeCount, sum.activeCount, sum.tierSum]);
+  else base=vec.concat([cs, sum.activeCount, sum.tierSum]);
   // 解锁条件未达成（如史密奇不足9条非单人羁绊）一票否决，排在所有指标之前
   // 先是阵容成立（输出与坦克都在、核心费用对档），再焦点，再主C主坦羁绊，再羁绊数，再偏好与费用
   return [-(sum.unlockViolation||0)*10000, sum.roleScore||0, sum.coreScore||0].concat(base)
@@ -1875,7 +1872,7 @@ function kitTags(m){
   k.ad=/物理伤害/.test(ab)||/物理/.test(m.roleZh||'');
   k.passiveOnly=/^被动/.test(ab)&&!/主动/.test(ab);
   k.atk=/攻击速度|普攻|普通攻击|每第|每3次攻击|攻击会|攻击造成|攻击附加|攻击替换|替换为猛击|替换为斩击|连射|次攻击/.test(ab);
-  k.transform=/替换为|进入.*形态|持续到战斗结束|战斗的剩余时间/.test(ab);
+  k.transform=/替换为|进入.*形态|战斗的剩余时间/.test(ab);
   k.multi=/枚|发|颗|团|连射|箭雨|分摊|弹射|次攻击/.test(ab);
   k.bigcast=/对目标造成\s*\d{3,}/.test(ab)&&/施放|法力|技能/.test(ab);
   k.fighter=m.role==='carry'&&(m.range||1)<=2;
@@ -2023,12 +2020,12 @@ function kitItems(id,traitRows){
     fillRest();
   } else if(k.atk){
     take(function(t){ return t.asfast||t.as||t.onhit; });
-    take(function(t){ return k.ad?(t.ad||t.shredar||t.critdmg||t.stackad):(t.ap||t.onhit||t.manaatk); });
+    take(function(t){ return k.ad?(t.ad||t.shredar||t.critdmg||t.stackad):(t.ap||t.onhit||(!k.transform&&t.manaatk)); });
     take(function(t){ return t.ccimm||t.survive||t.shield||t.burn||(k.ad?t.ad:t.ap); });
     fillRest();
   } else if(k.ap){
     take(function(t){ return t.skillcrit; });
-    if(!k.passiveOnly)take(function(t){ return t.manastart||t.manaatk; });
+    if(!k.passiveOnly&&!k.transform)take(function(t){ return t.manastart||t.manaatk; });
     take(function(t){ return k.multi?(t.burn||t.shredmr||t.stackap||t.ap):(t.shredmr||t.stackap||t.ap||t.burn); });
     fillRest();
   } else {
@@ -2326,6 +2323,7 @@ function renderStrategy(board,sum,level,refComp){
 /* ---------- 平滑过渡：只加不换的子集链，费用/解锁门槛逐级过滤 ---------- */
 function ladderFeasible(c,L){
   if(c.unlockTraitCount)return false;                 // 按羁绊数解锁的牌不进过渡链
+  if(c.locked&&!c.unlockLevel)return false;           // 条件未建模的解锁牌（独特星级/装备条件等）不进保证链
   if(c.locked&&c.unlockLevel&&L<c.unlockLevel)return false;
   var cap=maxCostAt(season(),L,{banFiveToggle:true,banFourToggle:true});
   if(cap&&c.cost>=cap&&!c.locked)return false;
@@ -2818,7 +2816,9 @@ function planEnsemble(members,level){
   (fin?fin.board:[]).concat(members.map(function(id){return s.champions.find(function(c){return c.id===id;});})).forEach(function(c){
     if(c&&!seen[c.id]){seen[c.id]=1;pool.push(c);}
   });
-  var seed=members.map(function(id){return s.champions.find(function(c){return c.id===id;});}).filter(function(c){return c&&ladderFeasible(c,6);});
+  var seedAll=members.map(function(id){return s.champions.find(function(c){return c.id===id;});}).filter(Boolean);
+  var seed=seedAll.filter(function(c){return ladderFeasible(c,6);});
+  var seedShort=seedAll.filter(function(c){return seed.indexOf(c)<0;}).map(function(c){return c.id;});
   var t9=greedyAdd(seed.slice(),pool,9);
   var chain=smoothLadder(t9,6,9,seed);
   var bands=[];
@@ -2829,10 +2829,12 @@ function planEnsemble(members,level){
     var keep=fin?b.filter(function(c){return fin.board.some(function(x){return x.id===c.id;});}).map(function(c){return c.id;}):[];
     bands.push({level:L,board:b,sum:summarize(s,b,{},L,{}),ensN:n,ensTier:tier,keep:keep});
   });
-  return {final:fin,bands:bands,current:level};
+  return {final:fin,bands:bands,current:level,seedShort:seedShort};
 }
 function renderEnsemble(p){
-  var h='<div class="strategy"><h4>合奏→娑娜 · 思路</h4><div class="strat-sec"><div class="sb">合奏层数看本轮成员数（3/5 档＝12%/22% 物理+法术加成）；每 7 次灵光一闪送合奏复制体＝免费单位与血量，<em>不 D 牌、速升人口</em>。解锁娑娜＝<em>10 级＋灵光一闪 20 次</em>。解锁后合奏只剩娑娜一人，层数无意义，按终局板转正常高费羁绊。</div></div></div>';
+  var h='';
+  if(p.seedShort&&p.seedShort.length)h+='<div class="hint" style="color:#e08585">部分本轮成员超当前人口费用上限或解锁门槛，未进过渡链：'+p.seedShort.map(function(id){return esc((meta(id)||{}).name);}).join('、')+'。</div>';
+  h+='<div class="strategy"><h4>合奏→娑娜 · 思路</h4><div class="strat-sec"><div class="sb">合奏层数看本轮成员数（3/5 档＝12%/22% 物理+法术加成）；每 7 次灵光一闪送合奏复制体＝免费单位与血量，<em>不 D 牌、速升人口</em>。解锁娑娜＝<em>10 级＋灵光一闪 20 次</em>。解锁后合奏只剩娑娜一人，层数无意义，按终局板转正常高费羁绊。</div></div></div>';
   function trows(sum){ return sum.rows.filter(function(r){return r.tier>0;}).map(function(r){return {id:r.trait.id,tier:r.tier};}); }
   if(p.final){
     var fb=p.final;
